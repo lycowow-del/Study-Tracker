@@ -1,11 +1,11 @@
 // Service worker: keeps the app shell available offline. Bump VERSION on every release so browsers install the update.
 // It never touches IndexedDB, so your study data is unaffected by updates or by clearing this cache.
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 const CACHE = 'cpale-tracker-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './css/app.css',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './data/far-index.json',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './data/far-index.json', './data/subjects-index.json',
   './js/analytics-view.js', './js/analytics.js', './js/assessments.js', './js/backup.js', './js/dashboard.js', './js/data.js', './js/db.js', './js/main.js', './js/model.js',
-  './js/planner-view.js', './js/planner.js', './js/pwa.js', './js/reco.js', './js/screening.js', './js/tools.js', './js/ui.js', './js/version.js', './js/views.js'];
+  './js/planner-view.js', './js/planner.js', './js/pwa.js', './js/reco.js', './js/screening.js', './js/syllabus.js', './js/syllabus-io.js', './js/xlsx.js', './js/tools.js', './js/ui.js', './js/version.js', './js/views.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil(

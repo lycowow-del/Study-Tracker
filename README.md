@@ -16,4 +16,5 @@ Personal CPALE preparation tracker. Runs entirely in your browser; study data st
 Change the version in BOTH js/version.js and sw.js (they must match), and add any new file to the ASSETS list in sw.js. `node tests/model.test.mjs` checks all of this.
 
 ## Tests
-`node tests/model.test.mjs` (Node 18+). Browser-only behavior needs manual checks (see WEEK_TEST_GUIDE.md).
+- `node tests/model.test.mjs` (Node 18+): logic, release hygiene, simulated service worker. Needs nothing installed.
+- Optional real-browser checks (need Playwright and a static server running in this folder): `node tests/smoke.cjs` (every page in many data states), `node tests/flows.cjs` (clicking through the main workflows, backup, restore, reset), `node tests/upgrade.cjs` (upgrade from each older version keeps data; needs the old zips), `node tests/offline.cjs` (real service worker: offline, update, repair).
