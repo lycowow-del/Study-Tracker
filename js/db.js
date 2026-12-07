@@ -1,7 +1,8 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN } from './planner.js';
-import { seedNodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
+import { syllabusNodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
+import { normBlocks } from './sprint2.js';
 const NAME = 'cpale-tracker', VERSION = 5;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
@@ -45,6 +46,8 @@ export const putMany = (n, arr) => new Promise((res, rej) => {
 export const analyticsCfg = async () => ({ ...DEFAULT_ANALYTICS, ...((await get('settings', 'analytics')) || {}) });
 export const planCfg = async () => ({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
 export const screenCfg = async () => ({ ...DEFAULT_SCREEN, ...((await get('settings', 'screening')) || {}) });
+export const blocksCfg = async () => normBlocks(((await get('settings', 'blocks')) || {}).value);
+export const goalsCfg = async () => ((await get('settings', 'goals')) || {}).value || {};
 export const assessTypes = async () => (((await get('settings', 'assessTypes')) || { value: DEFAULT_TYPES }).value).map(normTool);
 export const errCats = async () => ((await get('settings', 'errCats')) || { value: DEFAULT_ERRCATS }).value;
 const twoStores = (fn) => new Promise((res, rej) => {
@@ -62,12 +65,25 @@ export async function purgeAssessment(id) {
 }
 // One-time, idempotent seed of FAR + subjects + flags (deterministic ids; never touches progress).
 export async function seed() {
-  if (await get('meta', 'seeded2')) return;
-  const items = await (await fetch('data/far-index.json')).json();
-  await putMany('nodes', seedNodes(items, 'FAR'));
-  await putMany('subjects', SUBJECTS.map((id, i) => ({ id, name: id, targetDate: '', order: i })));
-  await putMany('flags', DEFAULT_FLAGS);
-  await put('meta', { key: 'seeded2', value: new Date().toISOString() });
+  if (!(await get('meta', 'seeded2'))) {
+    // FAR is seeded from the official CPALE syllabus (data/syllabi.json) only; the legacy
+    // 139-file materials index (data/far-index.json) is no longer used.
+    await putMany('subjects', SUBJECTS.map((id, i) => ({ id, name: id, targetDate: '', order: i })));
+    await putMany('flags', DEFAULT_FLAGS);
+    await put('meta', { key: 'seeded2', value: new Date().toISOString() });
+  }
+  await seedSyllabi();
+}
+// Separate flag, so a profile seeded before the syllabi existed still gets them on next load.
+// Nodes go in by deterministic id, so a second run changes nothing, and ticks live in their own
+// store, so no existing progress is touched. Reset clears both flags, so a fresh start re-seeds.
+async function seedSyllabi() {
+  if (await get('meta', 'seeded3')) return;
+  const data = await (await fetch('data/syllabi.json')).json();
+  const nodes = [];
+  for (const s of SEED_SYLLABI) if (data.subjects[s]) nodes.push(...syllabusNodes(s, data.subjects[s]));
+  await putMany('nodes', nodes);
+  await put('meta', { key: 'seeded3', value: new Date().toISOString() });
 }
 export const clear = n => req(st(n, 'readwrite').clear());
 export async function logError(e, ctx = '') {

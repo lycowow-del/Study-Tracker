@@ -19,6 +19,32 @@ export function seedNodes(items, subject = 'FAR') {
   }
   return [...out.values()];
 }
+// ---- S1 E5: the TOS syllabi transcribed from the owner's review-tracker workbook ----
+// One topic per subject holds the worksheet; each chapter is a screening group; each subtopic is
+// one trackable row. A chapter with no subtopics gets a single "Notes" row, so every chapter can
+// still be ticked and screened. Weights (tos) are stored exactly as the sheet shows them.
+// All six subjects are seeded from the official CPALE syllabus. FAR's workbook sheet now uses the
+// official total (70), so it is seeded alongside the materials index as a separate 'tos' topic.
+export const SEED_SYLLABI = [...SUBJECTS];
+// The sheet puts the weight on the chapter row when its subtopics are unweighted, and on each
+// subtopic when they carry their own numbers. Count a chapter once, never both ways.
+export const leafTos = ch => ch.tos != null
+  ? Number(ch.tos) || 0
+  : (ch.subs || []).reduce((a, s) => a + (Number(s.tos) || 0), 0);
+export function syllabusNodes(subject, spec) {
+  const tid = topicId(subject, 'tos');
+  const out = [{ id: tid, subject, kind: 'topic', parent: null, code: '', name: spec.title, order: 0, status: '', tags: '', note: '', removedAt: null }];
+  spec.chapters.forEach((ch, i) => {
+    const gid = groupId(subject, 'tos', ch.code);
+    out.push({ id: gid, subject, kind: 'group', parent: tid, code: ch.code, name: ch.title, tos: ch.tos ?? null, order: i, status: '', tags: '', note: '', removedAt: null });
+    // A chapter whose own row carries a tick in the workbook is also a trackable row (e.g. TAX 1).
+    const own = ch.self ? [{ code: ch.code, title: ch.title, tos: ch.tos ?? null }] : [];
+    const rows = ch.subs && ch.subs.length ? [...own, ...ch.subs] : [{ code: '', title: 'Notes', tos: ch.tos ?? null }];
+    rows.forEach((r, j) => out.push({ id: `n:${subject}:tos:${ch.code}:${r.code || '_'}:${j}`, subject, kind: 'file', parent: gid,
+      code: r.code || '', name: r.title, tos: r.tos ?? null, order: j, status: 'Core', tags: '', note: '', removedAt: null }));
+  });
+  return out;
+}
 export function kidsOf(nodes) {
   const m = new Map();
   for (const n of nodes) {
