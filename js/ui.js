@@ -9,6 +9,8 @@ export const h = (t, a = {}, ...k) => {
   for (const c of k.flat()) if (c != null) e.append(c);
   return e;
 };
+// Helper text lives behind a small "?" instead of paragraphs on the page. Hover or long-press shows it.
+export const hint = text => h('button', { type: 'button', class: 'q', 'aria-label': 'Help: ' + text, title: text }, '?');
 export function toast(msg, kind = 'ok') {
   const t = h('div', { class: 'toast ' + kind, title: kind === 'err' ? 'Click to dismiss' : '' }, msg);
   document.getElementById('toasts').append(t);

@@ -1,4 +1,6 @@
-import { h, toast, report } from './ui.js';
+import { h, toast, report, hint } from './ui.js';
+import { classifyLink, copyText } from './links.js';
+import { nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from './syllabus-edit.js';
 import * as db from './db.js';
 import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft } from './model.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
@@ -17,7 +19,11 @@ export async function dashboard(root) {
 }
 
 export async function syllabus(root) {
-  const S = { subj: curSubj, filter: 'all', flag: '', reserved: false, open: new Set() };
+  const param = k => { const m = location.hash.match(new RegExp('[?&]' + k + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const wantSubj = param('subj'), wantFocus = param('focus');
+  if (SUBJECTS.includes(wantSubj)) curSubj = wantSubj;
+  // A focus id arrives from the Command Center "Open" links: show that subtopic, scrolled to and highlighted.
+  const S = { subj: curSubj, filter: 'all', flag: '', reserved: !!wantFocus, open: new Set(), edit: '', add: null, hl: wantFocus };
   let nodes, rec, subs, flags;
   const load = async () => {
     nodes = await db.all('nodes'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
@@ -28,40 +34,112 @@ export async function syllabus(root) {
   const saveRec = (id, patch) => run(() => db.put('progress', { ...base(id), ...patch, updatedAt: new Date().toISOString() }), 'save progress');
   const saveQuiet = (id, patch) => { rec[id] = { ...base(id), ...patch, updatedAt: new Date().toISOString() }; return db.put('progress', rec[id]).catch(e => report(e, 'save comment')); };
   const done = id => !!(rec[id] && rec[id].done);
-  const add = (kind, parent, name, status) => run(() => db.put('nodes', {
-    id: (kind === 'file' ? 'n' : kind[0]) + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-    subject: S.subj, kind, parent, name, status, tags: '', note: '', order: nextOrder(nodes, parent, S.subj), removedAt: null }), 'add');
-  const rename = n => { const v = ask('New name', n.name); if (v) run(() => db.put('nodes', { ...n, name: v }), 'rename'); };
+  const newId = kind => (kind === 'file' ? 'n' : kind[0]) + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const putNode = (n, ctx) => run(() => db.put('nodes', n), ctx || 'save node');
+  const sibsOf = parent => (kidsOf(nodes).get(parent || 'root:' + S.subj) || []).filter(n => n.kind !== 'file');
+  const clash = (kind, parent, code, selfId) => !!code && nodes.some(x => x.id !== selfId && !x.removedAt && x.subject === S.subj
+    && x.kind === kind && (x.parent || '') === (parent || '') && nodeCode(x) === code);
+  const addNode = (kind, parent, v) => {
+    if (clash(kind, parent, v.code, '')) { toast(`Code ${v.code} is already used at this level.`, 'err'); return false; }
+    run(() => db.put('nodes', { id: newId(kind), subject: S.subj, kind, parent: parent || null, code: v.code, name: v.title,
+      status: kind === 'file' ? 'Core' : '', tags: '', note: '', order: nextOrder(nodes, parent || null, S.subj), removedAt: null }), 'add');
+    return true;
+  };
+  const saveNode = (n, v) => {
+    if (clash(n.kind, n.parent, v.code, n.id)) { toast(`Code ${v.code} is already used at this level.`, 'err'); return false; }
+    putNode({ ...n, code: v.code, name: v.title }, 'save node'); return true;
+  };
+  // One editor for adding and for editing: the same code + title fields everywhere.
+  const nodeForm = (init, save, cancel, note) => {
+    const c = h('input', { type: 'text', value: init.code, placeholder: 'code', 'aria-label': 'Code', style: 'width:96px' });
+    const t = h('input', { type: 'text', value: init.title, placeholder: 'title', 'aria-label': 'Title' });
+    const commit = () => {
+      const v = validateNode({ code: c.value, title: t.value });
+      if (!v.ok) { toast(v.msg, 'err'); return; }
+      save(v);
+    };
+    t.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+    return h('div', { class: 'ann', style: 'margin-left:0' },
+      h('div', { class: 'tool' }, c, t, h('button', { onclick: commit }, 'Save'), h('button', { onclick: cancel }, 'Cancel')),
+      note ? h('div', { class: 'mut' }, note) : null);
+  };
+  const addForm = (kind, parent) => {
+    const sibs = sibsOf(parent).filter(x => x.kind === kind), par = parent ? nodes.find(x => x.id === parent) : null;
+    const def = kind === 'topic' ? nextCode(sibs) : kind === 'group' ? nextChildCode(par || {}, sibs) : '';
+    return nodeForm({ code: def, title: '' }, v => { if (addNode(kind, parent, v)) S.add = null; }, () => { S.add = null; draw(); },
+      kind === 'file' ? 'A title is required. The code is optional and used only as a label.' : 'Code and title are shown separately here; ticks, links and comments stay attached to this item.');
+  };
+  const move = (n, sibs, dir) => {
+    const arr = [...sibs].sort((a, b) => a.order - b.order);
+    const i = arr.findIndex(x => x.id === n.id), j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    run(() => db.putMany('nodes', movedOrders(arr, i, dir)), 'reorder');
+  };
   const remove = n => {
     const fs = filesUnder(n.id, kidsOf(nodes)), t = fs.filter(f => done(f.id)).length;
-    const msg = n.kind === 'file' ? `Remove "${n.name}"?` : `Remove "${n.name}" with ${fs.length} file(s) (${t} ticked)?`;
+    const msg = n.kind === 'file' ? `Remove "${nodeTitle(n)}"?` : `Remove "${nodeTitle(n)}" with ${fs.length} file(s) (${t} ticked)?`;
     if (confirm(msg + ' You can restore it from Settings > Recently removed.')) run(() => db.putMany('nodes', markRemoved(nodes, n.id, new Date().toISOString())), 'remove');
+  };
+  // Clickable notes links. Local paths cannot be opened by a browser, so they get Copy instead of Open.
+  const linkCell = (n, r) => {
+    const c = classifyLink(r.link);
+    const inp = h('input', { type: 'text', class: 'link', placeholder: 'notes link', value: r.link || '', 'aria-label': 'Notes link: ' + nodeTitle(n) });
+    inp.addEventListener('change', () => saveRec(n.id, { link: inp.value.trim() }));
+    const wrap = h('div', { class: 'lk' }, inp);
+    if (c.kind === 'web') wrap.append(h('a', { class: 'btnlink', href: c.href, target: '_blank', rel: 'noopener noreferrer', title: c.href }, 'Open'));
+    else if (c.kind === 'local') {
+      const b = h('button', { class: 'warn', title: c.msg }, 'Copy path');
+      b.addEventListener('click', async () => {
+        const ok = await copyText(r.link);
+        toast(ok ? 'Path copied. A browser cannot open a file on your computer, so paste it into Explorer or Finder.' : 'Could not copy. Select the path and press Ctrl+C.', ok ? 'ok' : 'err');
+      });
+      wrap.append(b);
+    } else if (c.kind) wrap.append(h('span', { class: 'warnb', title: c.msg }, '⚠'));
+    return wrap;
   };
   const row = n => {
     const r = rec[n.id] || {}, fl = (r.flags || []).map(id => flags.find(f => f.id === id)).filter(Boolean);
-    const cb = h('input', { type: 'checkbox', 'aria-label': 'Notes made: ' + n.name }); cb.checked = done(n.id);
+    const cb = h('input', { type: 'checkbox', 'aria-label': 'Notes made: ' + nodeTitle(n) }); cb.checked = done(n.id);
     cb.addEventListener('change', () => saveRec(n.id, { done: cb.checked }));
-    const ln = h('input', { type: 'text', class: 'link', placeholder: 'notes link / file name', 'aria-label': 'Notes link: ' + n.name, value: r.link || '' });
-    ln.addEventListener('change', () => saveRec(n.id, { link: ln.value.trim() }));
-    const top = h('div', { class: 'row ' + (n.status || 'core').toLowerCase(), title: [n.tags, n.note].filter(Boolean).join(' | ') || n.name },
-      cb, h('code', {}, n.id.length <= 4 ? n.id : 'new'), h('span', { class: 'nm' }, n.name, fl.map(f => h('span', { class: 'fl', style: `background:${f.color}` }, f.name))),
-      h('span', { class: 'badge' }, n.status), ln,
-      h('button', { title: 'Comment, flags, status', onclick: () => { S.open.has(n.id) ? S.open.delete(n.id) : S.open.add(n.id); draw(); } }, '✎'),
+    const top = h('div', { class: 'row ' + (n.status || 'core').toLowerCase(), 'data-nid': n.id, title: [n.tags, n.note].filter(Boolean).join(' | ') || nodeTitle(n) },
+      cb, h('code', {}, nodeCode(n) || '–'), h('span', { class: 'nm' }, nodeTitle(n), fl.map(f => h('span', { class: 'fl', style: `background:${f.color}` }, f.name))),
+      h('span', { class: 'badge' }, n.status), linkCell(n, r),
+      h('button', { title: 'Comment, flags, status, title', onclick: () => { S.open.has(n.id) ? S.open.delete(n.id) : S.open.add(n.id); draw(); } }, '✎'),
       h('button', { title: 'Remove', onclick: () => remove(n) }, '✕'));
     if (!S.open.has(n.id)) return top;
     const ta = h('textarea', { placeholder: 'Comment', 'aria-label': 'Comment' }, r.comment || ''); let t;
     ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => saveQuiet(n.id, { comment: ta.value }), 500); });
     ta.addEventListener('change', () => saveQuiet(n.id, { comment: ta.value }));
     const sel = h('select', {}, STATUSES.map(s => h('option', { value: s, selected: s === n.status }, s)));
-    sel.addEventListener('change', () => run(() => db.put('nodes', { ...n, status: sel.value }), 'status'));
-    const fls = flags.map(f => { const c = h('input', { type: 'checkbox' }); c.checked = (r.flags || []).includes(f.id);
+    sel.addEventListener('change', () => putNode({ ...n, status: sel.value }, 'status'));
+    const fls = flags.map(f => {
+      const c = h('input', { type: 'checkbox' }); c.checked = (r.flags || []).includes(f.id);
       c.addEventListener('change', () => saveRec(n.id, { flags: c.checked ? [...(r.flags || []), f.id] : (r.flags || []).filter(x => x !== f.id) }));
-      return h('label', {}, c, ' ', h('span', { class: 'fl', style: `background:${f.color};margin:0` }, f.name), ' '); });
-    return h('div', {}, top, h('div', { class: 'ann' }, ta, h('div', {}, 'Flags: ', fls), h('div', {}, 'Status: ', sel, ' ', h('button', { onclick: () => rename(n) }, 'Rename'))));
+      return h('label', {}, c, ' ', h('span', { class: 'fl', style: `background:${f.color};margin:0` }, f.name), ' ');
+    });
+    return h('div', {}, top, h('div', { class: 'ann' }, ta, h('div', {}, 'Flags: ', fls), h('div', { class: 'tool' }, 'Status: ', sel),
+      nodeForm({ code: nodeCode(n), title: nodeTitle(n) }, v => saveNode(n, v), () => { S.open.delete(n.id); draw(); }, 'Code and title of this notes file.')));
+  };
+  const hdr = (n, sibs, kind, kids) => {
+    const p = progress(filesUnder(n.id, kids), done), i = sibs.findIndex(x => x.id === n.id);
+    const extra = kind === 'topic'
+      ? h('button', { onclick: () => { S.add = { kind: 'group', parent: n.id }; draw(); }, title: 'Add a subtopic group' }, '+ Group')
+      : h('button', { onclick: () => { S.add = { kind: 'file', parent: n.id }; draw(); }, title: 'Add a notes file' }, '+ File');
+    return h('div', { class: 'hdr ' + kind },
+      h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n)),
+        h('span', { class: 'hc' }, `${p.done} of ${p.total}`),
+        h('span', { class: 'hb' }, extra,
+          h('button', { onclick: () => move(n, sibs, -1), disabled: i <= 0, title: 'Move up' }, '↑'),
+          h('button', { onclick: () => move(n, sibs, 1), disabled: i === sibs.length - 1, title: 'Move down' }, '↓'),
+          h('button', { onclick: () => { S.edit = S.edit === n.id ? '' : n.id; draw(); }, title: 'Edit code and title' }, '✎'),
+          h('button', { onclick: () => remove(n), title: 'Remove' }, '✕'))),
+      S.edit === n.id ? nodeForm({ code: nodeCode(n), title: nodeTitle(n) }, v => { if (saveNode(n, v)) S.edit = ''; }, () => { S.edit = ''; draw(); }, 'Ticks, links and comments stay attached to this item.') : null,
+      S.add && S.add.parent === n.id ? addForm(S.add.kind, n.id) : null);
   };
   const draw = () => {
     const y = root.scrollTop; root.replaceChildren();
-    const kids = kidsOf(nodes), roots = kids.get('root:' + S.subj) || [], all = roots.flatMap(t => filesUnder(t.id, kids));
+    const kids = kidsOf(nodes), roots = (kids.get('root:' + S.subj) || []).filter(n => n.kind === 'topic');
+    const all = roots.flatMap(t => filesUnder(t.id, kids));
     const tot = progress(all, done), sub = subs.find(s => s.id === S.subj) || { id: S.subj, name: S.subj, targetDate: '' };
     const filtering = S.filter !== 'all' || S.flag;
     const vis = n => (S.reserved || n.status !== 'Reserved') && (S.filter === 'all' || (S.filter === 'done') === done(n.id)) && (!S.flag || ((rec[n.id] || {}).flags || []).includes(S.flag));
@@ -72,27 +150,35 @@ export async function syllabus(root) {
     sel.addEventListener('change', () => { S.filter = sel.value; draw(); });
     const fsel = h('select', {}, h('option', { value: '' }, 'Any flag'), flags.map(f => h('option', { value: f.id, selected: f.id === S.flag }, f.name)));
     fsel.addEventListener('change', () => { S.flag = fsel.value; draw(); });
-    const rs = h('input', { type: 'checkbox' }); rs.checked = S.reserved; rs.addEventListener('change', () => { S.reserved = rs.checked; draw(); });
-    root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; S.open.clear(); draw(); } }, id))),
+    const rs = h('input', { type: 'checkbox' }); rs.checked = S.reserved;
+    rs.addEventListener('change', () => { S.reserved = rs.checked; draw(); });
+    root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; S.open.clear(); S.edit = ''; S.add = null; draw(); } }, id))),
       h('h1', {}, 'Syllabus: ' + S.subj),
       h('div', { class: 'panel' }, h('h2', {}, `Lecture notes made: ${tot.done} of ${tot.total} (${tot.pct}%)`), bar(tot),
-        h('div', { class: 'mut' }, 'Coverage only. This does not measure understanding. Counts Core, Visitor and Gap files; Optional and Reserved are not counted.'),
-        h('div', { class: 'tool' }, 'Target date:', dt, h('b', {}, dl == null ? 'No target date set' : dl < 0 ? 'Target date passed' : `${dl} day(s) left`))),
-      h('div', { class: 'tool' }, 'Show:', sel, fsel, h('label', {}, rs, ' include reserved'), h('button', { onclick: () => { const v = ask('New topic name'); if (v) add('topic', null, v); } }, '+ Add topic')));
+        h('div', { class: 'tool' }, 'Target date:', dt, h('b', {}, dl == null ? 'No target date set' : dl < 0 ? 'Target date passed' : `${dl} day(s) left`),
+          hint('Coverage only: it does not measure understanding. Counts Core, Visitor and Gap files; Optional and Reserved are not counted.'))),
+      h('div', { class: 'tool' }, 'Show:', sel, fsel, h('label', {}, rs, ' include reserved'),
+        h('button', { onclick: () => { S.add = { kind: 'topic', parent: null }; draw(); } }, '+ Add topic'),
+        hint('Codes and titles are separate. Editing a code or title keeps the ticks, links and comments on that item.')),
+      S.add && !S.add.parent ? addForm(S.add.kind, null) : null);
     if (!roots.length) root.append(h('p', { class: 'mut' }, 'No topics yet. Click "+ Add topic" to start this subject.'));
     for (const t of roots) {
-      const tp = progress(filesUnder(t.id, kids), done);
-      root.append(h('div', { class: 'th' }, h('span', {}, t.name), h('span', {}, `${tp.done} of ${tp.total}`,
-        h('button', { onclick: () => { const v = ask('New subtopic group name'); if (v) add('group', t.id, v); } }, '+ Group'), h('button', { onclick: () => rename(t) }, 'Rename'), h('button', { onclick: () => remove(t) }, '✕'))));
-      for (const g of kids.get(t.id) || []) {
-        const fs = (kids.get(g.id) || []).filter(vis);
-        if (filtering && !fs.length) continue;
-        const gp = progress(filesUnder(g.id, kids), done);
-        root.append(h('div', { class: 'gh' }, h('span', {}, g.name), h('span', {}, `${gp.done} of ${gp.total}`,
-          h('button', { onclick: () => { const v = ask('New notes file name'); if (v) add('file', g.id, v, 'Core'); } }, '+ File'), h('button', { onclick: () => rename(g) }, 'Rename'), h('button', { onclick: () => remove(g) }, '✕'))), ...fs.map(row));
+      const gs = (kids.get(t.id) || []).filter(n => n.kind === 'group');
+      root.append(hdr(t, roots, 'topic', kids));
+      for (const g of gs) {
+        const fs = (kids.get(g.id) || []).filter(n => n.kind === 'file'), vfs = fs.filter(vis);
+        if (filtering && !vfs.length) continue;
+        root.append(hdr(g, gs, 'group', kids));
+        root.append(...(vfs.length ? vfs.map(row) : [h('div', { class: 'mut', style: 'margin-left:30px' }, 'No notes files here yet.')]));
       }
     }
     root.scrollTop = y;
+    if (S.hl) {
+      const el = [...root.querySelectorAll('[data-nid]')].find(e => e.dataset.nid === S.hl);
+      S.hl = '';
+      history.replaceState(null, '', '#/syllabus');
+      if (el) { if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 4000); }
+    }
   };
   await load(); draw();
 }

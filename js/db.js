@@ -4,16 +4,21 @@ import { DEFAULT_PLAN } from './planner.js';
 import { seedNodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 const NAME = 'cpale-tracker', VERSION = 5;
 // Ordered migrations: each adds structure only and never deletes user data.
+// Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
+// upgrade) and an upgrade over an older database both stay safe: creating an existing store throws
+// ConstraintError and aborts the whole upgrade, which would leave the app with no database at all.
+// Never edit a migration that has already shipped - add a new one instead.
+const mk = (db, n, opt = { keyPath: 'id' }) => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, opt); };
 const MIGRATIONS = { 1: db => {
-  db.createObjectStore('meta', { keyPath: 'key' });
-  db.createObjectStore('settings', { keyPath: 'key' });
-  db.createObjectStore('progress', { keyPath: 'id' });
-  db.createObjectStore('errorLog', { keyPath: 'id', autoIncrement: true });
+  mk(db, 'meta', { keyPath: 'key' });
+  mk(db, 'settings', { keyPath: 'key' });
+  mk(db, 'progress');
+  mk(db, 'errorLog', { keyPath: 'id', autoIncrement: true });
 },
-2: db => { for (const n of ['subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows']) db.createObjectStore(n, { keyPath: 'id' }); },
-3: db => { for (const n of ['rounds', 'screenings']) db.createObjectStore(n, { keyPath: 'id' }); },
-4: db => { for (const n of ['assessments', 'assessmentRows']) db.createObjectStore(n, { keyPath: 'id' }); },
-5: db => { for (const n of ['sessions', 'plan']) db.createObjectStore(n, { keyPath: 'id' }); } };
+2: db => { for (const n of ['subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows']) mk(db, n); },
+3: db => { for (const n of ['rounds', 'screenings']) mk(db, n); },
+4: db => { for (const n of ['assessments', 'assessmentRows']) mk(db, n); },
+5: db => { for (const n of ['sessions', 'plan']) mk(db, n); } };
 let db;
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);

@@ -352,3 +352,41 @@ await new Promise(r => { sw.handlers.activate({ waitUntil: p => p.then(r) }); })
 assert.deepEqual([...sw.store.keys()].sort(), ['cpale-tracker-' + APP_VERSION, 'other-app-cache'].sort(), 'old app caches removed, other caches kept'); assert.equal(sw.flags.claimed, 1);
 sw.handlers.message({ data: { type: 'OTHER' } }); assert.equal(sw.flags.skip, 0); sw.handlers.message({ data: { type: 'SKIP_WAITING' } }); assert.equal(sw.flags.skip, 1, 'update applies only on request');
 console.log('PASS: package 10 tests');
+// ---- S1: syllabus editing (code/title) and clickable notes links ----
+import { splitCode, nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from '../js/syllabus-edit.js';
+import { classifyLink, isOpenable } from '../js/links.js';
+assert.deepEqual(splitCode('1 Cash'), { code: '1', title: 'Cash' });
+assert.deepEqual(splitCode('1.2 Cash and cash equivalents'), { code: '1.2', title: 'Cash and cash equivalents' });
+assert.deepEqual(splitCode('0 General and presentation'), { code: '0', title: 'General and presentation' });
+assert.deepEqual(splitCode('00x FS presentation'), { code: '00x', title: 'FS presentation' });
+assert.deepEqual(splitCode('Statement of financial position'), { code: '', title: 'Statement of financial position' });
+assert.deepEqual(splitCode('  4  Non-financial liabilities '), { code: '4', title: 'Non-financial liabilities' });
+assert.equal(nodeCode({ name: '3 Cash' }), '3'); assert.equal(nodeTitle({ name: '3 Cash' }), 'Cash');
+assert.equal(nodeCode({ name: 'Cash', code: '7' }), '7'); assert.equal(nodeTitle({ name: 'Cash', code: '7' }), 'Cash');
+assert.equal(nextCode([{ name: '0 General' }, { name: '1 Cash' }, { name: '2 Financial assets' }]), '3');
+assert.equal(nextCode([{ name: '00x FS presentation' }]), '1');
+assert.equal(nextCode([]), '1');
+assert.equal(nextChildCode({ name: '1 Cash', code: '1' }, []), '1.1');
+assert.equal(nextChildCode({ name: '1 Cash', code: '1' }, [{ code: '1.1' }, { code: '1.4' }]), '1.5');
+assert.equal(nextChildCode({}, []), '1');
+const sib = [{ id: 'a', order: 0 }, { id: 'b', order: 1 }, { id: 'c', order: 2 }];
+assert.deepEqual(movedOrders(sib, 0, 1).map(x => x.id), ['b', 'a', 'c'], 'move down swaps');
+assert.deepEqual(movedOrders(sib, 0, 1).map(x => x.order), [0, 1, 2], 'level renumbered 0..n-1');
+assert.deepEqual(movedOrders(sib, 1, -1).map(x => x.id), ['b', 'a', 'c'], 'move up swaps');
+assert.deepEqual(movedOrders(sib, 2, 1), [], 'cannot move below the last sibling');
+assert.deepEqual(movedOrders(sib, 0, -1), [], 'cannot move above the first sibling');
+assert.deepEqual(movedOrders([{ id: 'a', order: 5 }, { id: 'b', order: 3 }], 0, 1).map(x => x.id), ['a', 'b'], 'sorts by order first (b at 3 before a at 5), then swaps');
+assert.deepEqual(validateNode({ code: '1.2', title: ' Cash ' }), { ok: true, code: '1.2', title: 'Cash' });
+assert.deepEqual(validateNode({ code: '', title: 'Cash' }), { ok: true, code: '', title: 'Cash' });
+for (const bad of [{ code: '1..2', title: 'x' }, { code: 'A', title: 'x' }, { code: '1', title: '   ' }, { code: '1 2', title: 'x' }]) assert.equal(validateNode(bad).ok, false, JSON.stringify(bad));
+assert.equal(classifyLink('').kind, 'empty');
+assert.deepEqual([classifyLink('https://1drv.ms/x').kind, classifyLink('https://1drv.ms/x').href], ['web', 'https://1drv.ms/x']);
+assert.equal(classifyLink('  https://example.com/a?b=1  ').href, 'https://example.com/a?b=1');
+assert.equal(classifyLink('onedrive.live.com/view.aspx?id=1').href, 'https://onedrive.live.com/view.aspx?id=1', 'bare domain gets https');
+for (const p of ['C:\\Users\\me\\notes.pdf', 'D:/study/notes.docx', '\\\\server\\share\\a.docx', '/Users/me/notes.pdf', '/home/me/notes.pdf', 'file:///D:/notes.pdf', '~/notes.pdf', '.\\notes.pdf']) {
+  assert.equal(classifyLink(p).kind, 'local', p); assert(classifyLink(p).msg.length > 20, 'local path explains itself: ' + p);
+}
+assert.equal(classifyLink('notes for chapter 1').kind, 'invalid');
+assert.equal(classifyLink('http://').kind, 'invalid');
+assert.equal(isOpenable('https://x.com/a'), true); assert.equal(isOpenable('C:\\x'), false); assert.equal(isOpenable(''), false);
+console.log('PASS: S1 syllabus editing and notes links');
