@@ -6,12 +6,14 @@ const DAY = 864e5, fmt = x => (+x.toFixed(1)) + '%', dnum = d => Math.floor(Date
 export function recommend({ per, cS, cA, now, hasScreening, subject, snoozed = {}, ticked = () => 0 }) {
   const out = [];
   if (!hasScreening) out.push({ id: 'baseline:' + subject, kind: 'baseline', priority: 1000, title: `Run your baseline screening for ${subject}`, why: 'There is no screening round yet, so your weak points are unknown. Screening gives every subtopic a starting score.', link: '#/screening' });
+  // Open always lands on the exact subtopic, scrolled to and highlighted, so no searching is needed.
+  const focus = gid => '#/syllabus?subj=' + subject + '&focus=' + encodeURIComponent(gid);
   for (const p of per) {
     const name = p.g.group.name, id = p.g.group.id, age = p.lastDate ? ageDays(p.lastDate, now) : null, act = nextAction(p, cA, cS, now, ticked(p));
-    if (p.status === 'Weak') out.push({ id: 'weak:' + id, kind: 'weak', priority: 500 + (cS.strongFrom - p.S), title: `Strengthen: ${name}`, why: `Weighted score ${fmt(p.S)} is below ${cS.weakBelow}% (${p.Q} questions). ${act}.`, link: '#/syllabus' });
-    else if (p.status === 'Developing' && age >= cA.retentionDays) out.push({ id: 'retest:' + id, kind: 'retest', priority: 300 + Math.min(age, 120) / 2, title: `Retest: ${name}`, why: `Developing at ${fmt(p.S)}. The last result was ${age} days ago, so a retest now also checks retention.`, link: '#/assessments' });
-    else if (p.status === 'Mastered' && age > cA.recentDays) out.push({ id: 'retain:' + id, kind: 'retest', priority: 280 + Math.min(age, 120) / 2, title: `Retention check: ${name}`, why: `Mastered at ${fmt(p.S)}, but the last result was ${age} days ago.`, link: '#/assessments' });
-    else if (p.status === 'Too little evidence') out.push({ id: 'evidence:' + id, kind: 'evidence', priority: p.sub === 'Not started' ? 100 : 200, title: p.sub === 'Not started' ? `Get a first score: ${name}` : `Add evidence: ${name}`, why: act + '.', link: p.sub === 'Not started' ? '#/screening' : '#/assessments' });
+    if (p.status === 'Weak') out.push({ id: 'weak:' + id, kind: 'weak', priority: 500 + (cS.strongFrom - p.S), title: `Strengthen: ${name}`, why: `Weighted score ${fmt(p.S)} is below ${cS.weakBelow}% (${p.Q} questions). ${act}.`, link: focus(id) });
+    else if (p.status === 'Developing' && age >= cA.retentionDays) out.push({ id: 'retest:' + id, kind: 'retest', priority: 300 + Math.min(age, 120) / 2, title: `Retest: ${name}`, why: `Developing at ${fmt(p.S)}. The last result was ${age} days ago, so a retest now also checks retention.`, link: focus(id) });
+    else if (p.status === 'Mastered' && age > cA.recentDays) out.push({ id: 'retain:' + id, kind: 'retest', priority: 280 + Math.min(age, 120) / 2, title: `Retention check: ${name}`, why: `Mastered at ${fmt(p.S)}, but the last result was ${age} days ago.`, link: focus(id) });
+    else if (p.status === 'Too little evidence') out.push({ id: 'evidence:' + id, kind: 'evidence', priority: p.sub === 'Not started' ? 100 : 200, title: p.sub === 'Not started' ? `Get a first score: ${name}` : `Add evidence: ${name}`, why: act + '.', link: focus(id) });
   }
   const isSnoozed = r => !!(snoozed[r.id] && new Date(snoozed[r.id]) > now);
   const items = out.filter(r => !isSnoozed(r)).sort((a, b) => b.priority - a.priority || a.title.localeCompare(b.title));
