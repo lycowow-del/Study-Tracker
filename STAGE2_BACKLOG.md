@@ -31,7 +31,7 @@ Source: Sprint planning (S0–S2 complete; S3–S8 and extras pending).
 - [x] Settings → weekly goal (min/week) per subject; stored under settings key `goals`
 - [x] New `db.goalsCfg()` helper
 
-## Sprint 3b — Figma redesign (DONE in cpale-tracker-s2.3.0)
+## Sprint 3b — Figma redesign (DONE in v0.13.2)
 - [x] Light theme (purple accent) replacing dark theme; new sidebar shell with grouped nav
 - [x] Command Center redesign: hero card, 5 KPI cards, subject readiness + next actions, more-detail collapsible
 - [x] New CSS tokens/components (hero, kpicard, twocol, navgroup, brandbox, sidebarfoot)

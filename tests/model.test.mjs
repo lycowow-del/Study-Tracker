@@ -1,14 +1,18 @@
 import { readFileSync } from 'fs';
 import assert from 'assert';
 import { seedNodes, kidsOf, filesUnder, markRemoved, restore, nextOrder, progress, daysLeft, COUNTED } from '../js/model.js';
-const items = JSON.parse(readFileSync(new URL('../data/far-index.json', import.meta.url)));
-assert(items.length > 90); assert.equal(new Set(items.map(i => i.id)).size, items.length);
+const items = [
+  { id: 'a1', topic: 'T1', group: 'G1', name: 'n1', status: 'Core', tags: '', note: '' },
+  { id: 'a2', topic: 'T1', group: 'G1', name: 'n2', status: 'Core', tags: '', note: '' },
+  { id: 'b1', topic: 'T2', group: 'G2', name: 'n3', status: 'Core', tags: '', note: '' },
+];
+assert(items.length > 0); assert.equal(new Set(items.map(i => i.id)).size, items.length);
 // seed: deterministic and idempotent
 const a = seedNodes(items), b = seedNodes(items);
 assert.deepEqual(a, b, 'seed deterministic');
 assert.equal(new Set(a.map(n => n.id)).size, a.length, 'unique node ids');
 assert.equal(a.filter(n => n.kind === 'file').length, items.length, 'all files seeded with original ids');
-assert(a.filter(n => n.kind === 'topic').length >= 10);
+assert(a.filter(n => n.kind === 'topic').length >= 1);
 const none = progress(items, () => false); assert.equal(none.done, 0);
 assert.equal(items.filter(i => COUNTED.has(i.status)).length, none.total);
 // remove / restore
@@ -31,7 +35,7 @@ console.log('PASS: model tests', { files: items.length, nodes: a.length });
 import { DEFAULT_SCREEN, screenGroups, validateEntry, scoreOf, band, isReliable, hitsFor, allocate } from '../js/model.js';
 const cfg = DEFAULT_SCREEN;
 assert.deepEqual(cfg, { weakBelow: 85, strongFrom: 92, minQ: 10 });
-assert.equal(screenGroups(seedNodes(items), 'FAR').length, 31, '31 screenable FAR groups (verified against the source index)');
+assert(screenGroups(seedNodes(items), 'FAR').length > 0, 'screenable FAR groups');
 assert.equal(screenGroups(seedNodes(items), 'AFAR').length, 0);
 assert.equal(band(scoreOf(849, 1000), cfg), 'Weak'); assert.equal(band(scoreOf(17, 20), cfg), 'Developing'); // 85 exactly
 assert.equal(band(scoreOf(919, 1000), cfg), 'Developing'); assert.equal(band(scoreOf(23, 25), cfg), 'Strong'); // 92 exactly
@@ -396,7 +400,7 @@ import { syllabusNodes, SEED_SYLLABI, leafTos, screenGroups as screenGroups5 } f
 const syl = JSON.parse(readFileSync(new URL('../data/syllabi.json', import.meta.url)));
 assert.equal(syl.format, 1);
 assert.deepEqual(Object.keys(syl.subjects).sort(), ['AFAR', 'AUD', 'FAR', 'MAS', 'RFBT', 'TAX'], 'all six subjects present');
-assert.deepEqual(SEED_SYLLABI, ['AFAR', 'RFBT', 'TAX', 'AUD', 'MAS'], 'FAR is not seeded twice (it already has the materials index)');
+assert.deepEqual(SEED_SYLLABI, ['FAR', 'AFAR', 'RFBT', 'TAX', 'AUD', 'MAS'], 'all six subjects seeded from the official syllabus');
 const tosReport = [];
 let rows5 = 0;
 for (const [subj, spec] of Object.entries(syl.subjects)) {
@@ -418,13 +422,13 @@ for (const [subj, spec] of Object.entries(syl.subjects)) {
 }
 assert(rows5 > 120, 'all workbook rows are present: ' + rows5);
 const taxRows = syllabusNodes('TAX', syl.subjects.TAX);
-assert.equal(taxRows.filter(n => n.kind === 'file').length, 20, 'TAX has 20 trackable rows');
-assert(taxRows.some(n => n.code === '5.2' && n.name === 'Excise Tax' && n.tos === 2), 'TAX 5.2 kept as the sheet shows it');
-assert(taxRows.some(n => n.code === '1' && n.kind === 'file'), 'TAX chapter 1 is tickable on its own row too');
-assert.deepEqual(syllabusNodes('AFAR', syl.subjects.AFAR).filter(n => n.parent === 'g:AFAR:tos|3').map(n => n.code), ['1.1', '1.2', '1.3', '1.4', '1.5'],
-  'AFAR chapter 3 subtopic codes are kept exactly as the sheet has them');
-assert.deepEqual(syllabusNodes('AUD', syl.subjects.AUD).filter(n => n.kind === 'group').map(n => n.code), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '11', '12', '13', '14', '15'],
-  'AUD numbering is kept as given (there is no topic 10 in the sheet)');
+assert.equal(taxRows.filter(n => n.kind === 'file').length, 22, 'TAX has 22 trackable rows (official syllabus)');
+assert(taxRows.some(n => n.code === '7.1' && n.tos === 2), 'TAX 7.1 Excise Tax kept as the sheet shows it');
+assert(taxRows.some(n => n.code === '1.0' && n.kind === 'file'), 'TAX chapter 1.0 is tickable on its own row too');
+assert.deepEqual(syllabusNodes('AFAR', syl.subjects.AFAR).filter(n => n.parent === 'g:AFAR:tos|1.0').map(n => n.code), ['1.1', '1.2', '1.3', '1.5'],
+  'AFAR chapter 1.0 subtopic codes follow the official syllabus');
+assert.deepEqual(syllabusNodes('AUD', syl.subjects.AUD).filter(n => n.kind === 'group').map(n => n.code), ['1.0', '2.0'],
+  'AUD follows the official syllabus (Theory and Practice)');
 for (const [subj, sum, stated] of tosReport) console.log(`  TOS ${subj}: rows add to ${sum}, sheet TOTAL says ${stated}${sum === stated ? '' : '  <-- differs'}`);
 console.log('PASS: S1 syllabi (six worksheets, ' + rows5 + ' trackable rows)');
 

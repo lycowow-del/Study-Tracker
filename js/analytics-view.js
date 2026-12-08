@@ -30,7 +30,7 @@ export async function analyticsPage(root) {
   const S = { subj: getSubj(), diff: '' };
   let d;
   const load = async () => {
-    d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), subs: await db.all('subjects'), cats: await db.errCats(),
+    d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), subs: await db.all('subjects'), cats: await db.errCats(), sessions: await db.all('sessions'), goals: await db.goalsCfg(),
       types: await db.assessTypes(), prog: Object.fromEntries((await db.all('progress')).map(p => [p.id, p])), cS: await db.screenCfg(), cA: await db.analyticsCfg() };
   };
   const advanced = (res, groups) => {
@@ -98,6 +98,22 @@ export async function analyticsPage(root) {
     const bt = (title, rows, key) => h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, title),
       rows.length ? h('table', {}, h('tr', {}, [key, 'Assessments', 'Questions', 'Score', 'Accuracy', 'First attempts'].map(x => h('th', {}, x))),
         rows.map(r => h('tr', {}, h('td', {}, r.label), h('td', {}, r.n), h('td', {}, r.Q), h('td', {}, fmt(r.score)), h('td', {}, fmt(r.accuracy)), h('td', {}, fmt(r.first))))) : h('div', { class: 'mut' }, 'No assessment results yet.'));
+    const nowISO = new Date().toISOString().slice(0, 10);
+    const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+    const liveSess = d.sessions.filter(s => !s.removedAt);
+    const inRange = (s, from) => s.date >= from && s.date <= nowISO;
+    const totalMin = from => liveSess.filter(s => inRange(s, from)).reduce((a, s) => a + s.minutes, 0);
+    const bySubj = (from) => { const m = {}; for (const s of liveSess) if (inRange(s, from)) m[s.subject] = (m[s.subject] || 0) + s.minutes; return m; };
+    const daily = {}; for (let i = 13; i >= 0; i--) { const dd = daysAgo(i); daily[dd] = liveSess.filter(s => s.date === dd).reduce((a, s) => a + s.minutes, 0); }
+    const goal = d.goals || {};
+    const studyPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study time'),
+      h('div', { class: 'mut' }, `Logged (last 7 days): ${(totalMin(daysAgo(6)) / 60).toFixed(1)} h · last 30 days: ${(totalMin(daysAgo(29)) / 60).toFixed(1)} h · ${liveSess.length} session(s) total.`),
+      h('table', {}, h('tr', {}, ['Subject', 'Last 7 days', 'Last 30 days', 'Weekly goal'].map(x => h('th', {}, x))),
+        SUBJECTS.map(s => h('tr', {}, h('td', {}, s), h('td', {}, (bySubj(daysAgo(6))[s] || 0) + ' min'), h('td', {}, (bySubj(daysAgo(29))[s] || 0) + ' min'),
+          h('td', {}, goal[s] ? goal[s] + ' min' : '–')))),
+      h('div', { style: 'margin-top:8px' }, h('b', {}, 'Daily (last 14 days)'), h('table', {}, h('tr', {}, Object.keys(daily).map(dd => h('th', {}, dd.slice(5)))), h('tr', {}, Object.values(daily).map(v => h('td', {}, v ? v + 'm' : '–'))))),
+      h('div', { class: 'mut', style: 'margin-top:6px' }, 'Minutes come from the study log on the Planner page. Weekly goals are set in Settings.'));
+    root.append(studyPanel);
     root.append(bt('By assessment type', bucket(res.use, i => i.typeId).map(r => ({ ...r, label: tname(r.key) })), 'Type'),
       bt('By difficulty (your rating)', bucket(res.use, i => i.difficulty || 'Unrated').map(r => ({ ...r, label: r.key })), 'Difficulty'),
       ...advanced(res, groups));

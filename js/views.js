@@ -358,6 +358,15 @@ export async function settings(root) {
       h('button', { onclick: guard(async () => { if (confirm(`Permanently delete round "${r.name}" and its scores? This cannot be undone.`)) { for (const s of (await db.all('screenings')).filter(s => s.roundId === r.id)) await db.del('screenings', s.id); await db.del('rounds', r.id); } }) }, 'Delete permanently')));
   // E8: the four study blocks. Dates start empty, so the app behaves exactly as before until set.
   const blocks = await db.blocksCfg();
+  const goals = await db.goalsCfg();
+  const goalRow = s => {
+    const i = h('input', { type: 'number', min: 0, max: 10000, value: goals[s] || 0, style: 'width:80px' });
+    i.addEventListener('change', guard(async () => { const v = Number(i.value); if (!Number.isFinite(v) || v < 0 || v > 10000) { toast('Enter minutes from 0 to 10000.', 'err'); return; } const next = { ...goals, [s]: v }; await db.put('settings', { key: 'goals', value: next }); }));
+    return h('div', { class: 'tool' }, s, i, h('span', { class: 'mut' }, ' min/week'));
+  };
+  const goalsPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study goals (weekly minutes per subject)'),
+    ...SUBJECTS.map(goalRow),
+    h('div', { class: 'mut' }, 'Used as a reference on the Analytics study-time panel. 0 = no goal.'));
   const blockRow = b => {
     const nm = h('input', { type: 'text', value: b.name, 'aria-label': 'Block name', style: 'width:150px' });
     const fr = h('input', { type: 'date', value: b.from || '', 'aria-label': b.name + ' starts' });
@@ -380,6 +389,7 @@ export async function settings(root) {
       h('div', {}, `Persistent storage: ${persisted ? 'granted' : 'not granted (the browser may still clear data; export backups regularly)'}`),
       h('div', { class: 'tool' }, h('button', { onclick: doExport }, 'Export data to JSON'), h('span', { class: 'mut' }, 'Full backup. Restore, CSV exports and reset are under Data Management.'))),
     blocksPanel,
+    goalsPanel,
     pwaPanel(),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Flags'), flags.map(flagRow),
       h('button', { onclick: guard(async () => { const v = ask('New flag name'); if (v) await db.put('flags', { id: 'f' + Date.now().toString(36), name: v, color: '#8b949e', order: flags.length }); }) }, '+ Add flag')),
