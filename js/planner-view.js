@@ -3,8 +3,7 @@ import * as db from './db.js';
 import { SUBJECTS, screenGroups, localISO } from './model.js';
 import { buildEvidence, analyze } from './analytics.js';
 import { recommend } from './reco.js';
-import { STUDY_ACTIVITIES, generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays } from './planner.js';
-import { getSubj } from './views.js';
+import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays } from './planner.js';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 60).toFixed(1) + ' h';
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
 
@@ -14,11 +13,10 @@ export async function plannerPage(root) {
   const today = () => localISO();
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), prog: await db.all('progress'),
-      types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'), timer: await db.get('settings', 'timer') };
+      types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan') };
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const P = (title, ...k) => h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, title), ...k);
-  const nodeName = id => { const n = d.nodes.find(x => x.id === id); return n ? n.name : ''; };
 
   const subjectData = () => {
     const skip = new Set(d.types.filter(t => !t.countsTowardMastery).map(t => t.id)), ev = buildEvidence({ ...d, skipTypes: skip }), now = new Date(), isDone = id => d.prog.some(p => p.id === id && p.done);
@@ -41,33 +39,6 @@ export async function plannerPage(root) {
     return P('Plan settings', h('div', { class: 'tool' }, 'Hours available per day:', ...hours),
       h('div', { class: 'tool' }, 'Days per subject block:', num(cfg.blockDays, 1, 14, true, v => save({ blockDays: v }), 'Block days'), 'Spaced-review minutes per day (0 = off):', num(cfg.reviewMinutes, 0, 240, true, v => save({ reviewMinutes: v }), 'Review minutes'), 'Focus subtopics per day:', num(cfg.focus, 1, 8, true, v => save({ focus: v }), 'Focus subtopics')),
       h('div', { class: 'mut' }, 'Defaults are placeholders: weekdays 3 h (inside your 2-4 h), Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'));
-  };
-
-  const logPanel = () => {
-    const f = S.form = S.form || { date: today(), subject: getSubj(), minutes: '', activity: STUDY_ACTIVITIES[0], gid: '', note: '' };
-    const bind = (k, type, o = {}) => { const i = h('input', { type, value: f[k], ...o }); i.addEventListener('input', () => { f[k] = i.value; }); return i; };
-    const pick = (k, opts, onChange) => { const s = h('select', {}, opts.map(([v, l]) => h('option', { value: v, selected: v === f[k] }, l))); s.addEventListener('change', () => { f[k] = s.value; if (onChange) onChange(); }); return s; };
-    const groups = screenGroups(d.nodes, f.subject);
-    const add = () => {
-      const m = Number(f.minutes);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { toast('Enter a valid date.', 'err'); return; }
-      if (!Number.isInteger(m) || m < 1 || m > 1440) { toast('Minutes must be a whole number from 1 to 1440.', 'err'); return; }
-      run(async () => { await db.put('sessions', { id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: f.date, subject: f.subject, minutes: m, activity: f.activity, gid: f.gid, note: f.note.trim(), createdAt: new Date().toISOString(), removedAt: null }); S.form = null; toast('Session logged'); }, 'log session');
-    };
-    const t = d.timer, el = h('span', { class: 'mut' });
-    if (t) { const tick = () => { if (!el.isConnected) { clearInterval(iv); return; } el.textContent = `${Math.max(0, Math.round((Date.now() - new Date(t.startedAt)) / 60000))} min elapsed`; }; const iv = setInterval(tick, 15000); tick(); }
-    const stop = () => run(async () => { const m = Math.max(1, Math.round((Date.now() - new Date(t.startedAt)) / 60000)); await db.put('sessions', { id: 'u' + Date.now().toString(36), date: localISO(new Date(t.startedAt)), subject: t.subject, minutes: m, activity: t.activity, gid: '', note: 'Timer', createdAt: new Date().toISOString(), removedAt: null }); await db.del('settings', 'timer'); toast(`Logged ${m} min`); }, 'stop timer');
-    const start = () => run(() => db.put('settings', { key: 'timer', startedAt: new Date().toISOString(), subject: f.subject, activity: f.activity }), 'start timer');
-    const live = d.sessions.filter(s => !s.removedAt).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))), gone = d.sessions.filter(s => s.removedAt);
-    const tr = (s, restoreBtn) => h('tr', {}, h('td', {}, s.date), h('td', {}, s.subject), h('td', {}, s.minutes), h('td', {}, s.activity), h('td', {}, nodeName(s.gid)), h('td', { class: 'mut' }, s.note || ''),
-      h('td', {}, restoreBtn ? h('button', { onclick: () => run(() => db.put('sessions', { ...s, removedAt: null }), 'restore session') }, 'Restore') : h('button', { onclick: () => { if (confirm('Remove this session? You can restore it below.')) run(() => db.put('sessions', { ...s, removedAt: new Date().toISOString() }), 'remove session'); } }, '✕')));
-    return P('Study log', h('div', { class: 'frow' }, h('label', {}, 'Date', bind('date', 'date')), h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { f.gid = ''; draw(); })), h('label', {}, 'Minutes', bind('minutes', 'number', { min: 1, style: 'width:80px' })),
-      h('label', {}, 'Activity', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]))), h('label', {}, 'Subtopic (optional)', pick('gid', [['', 'Any'], ...groups.map(g => [g.group.id, g.group.name])])), h('label', {}, 'Note', bind('note', 'text')), h('button', { onclick: add }, 'Add session')),
-      h('div', { class: 'tool' }, t ? [h('span', {}, `Timer running: ${t.subject}, ${t.activity}. `), el, h('button', { onclick: stop }, 'Stop and log')] : [h('button', { onclick: start }, 'Start timer'), h('span', { class: 'mut' }, 'Uses the subject and activity above.')]),
-      live.length ? h('div', { style: 'overflow-x:auto' }, h('table', {}, h('tr', {}, ['Date', 'Subject', 'Minutes', 'Activity', 'Subtopic', 'Note', ''].map(x => h('th', {}, x))), live.slice(0, 12).map(s => tr(s, false)))) : h('div', { class: 'mut' }, 'No sessions logged yet.'),
-      live.length > 12 ? h('div', { class: 'mut' }, `Showing the latest 12 of ${live.length}. Export the full study log from Data Management.`) : null,
-      gone.length ? h('div', { class: 'tool' }, h('button', { onclick: () => { S.removed = !S.removed; draw(); } }, `${S.removed ? 'Hide' : 'Show'} removed (${gone.length})`)) : null,
-      S.removed && gone.length ? h('table', {}, gone.map(s => tr(s, true))) : null);
   };
 
   const weekPanel = () => {

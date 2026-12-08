@@ -6,9 +6,13 @@ import { getSubj, setSubj } from './views.js';
 
 const param = key => { const m = location.hash.match(new RegExp('[?&]' + key + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
 const duration = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+// Unique session id: two writes in the same millisecond must not overwrite each other.
+const uid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+// Kept outside the page so changing the heatmap month survives a trip to another page and back.
+let heatMonth = new Date();
 
 export async function studyPage(root) {
-  let nodes, sessions, timer, month = new Date(), removed = false;
+  let nodes, sessions, timer, removed = false, showAll = false;
   const initialSubject = SUBJECTS.includes(param('subj')) ? param('subj') : getSubj();
   const form = { date: localISO(), subject: initialSubject, minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: '' };
   const load = async () => { nodes = await db.all('nodes'); sessions = await db.all('sessions'); timer = await db.get('settings', 'timer'); };
@@ -28,17 +32,19 @@ export async function studyPage(root) {
   };
   const stop = () => run(async () => {
     const minutes = Math.max(1, Math.round((Date.now() - new Date(timer.startedAt)) / 60000));
-    await db.put('sessions', { id: 'u' + Date.now().toString(36), date: localISO(new Date(timer.startedAt)), subject: timer.subject, minutes, activity: timer.activity, gid: timer.gid || '', note: timer.note || 'Focus session', createdAt: new Date().toISOString(), removedAt: null });
+    await db.put('sessions', { id: uid(), date: localISO(new Date(timer.startedAt)), subject: timer.subject, minutes, activity: timer.activity, gid: timer.gid || '', note: timer.note || 'Focus session', createdAt: new Date().toISOString(), removedAt: null });
     await db.del('settings', 'timer'); toast(`Logged ${minutes} min`);
   }, 'stop timer');
   const start = () => run(() => db.put('settings', { key: 'timer', startedAt: new Date().toISOString(), subject: form.subject, activity: form.activity, gid: form.gid, note: form.note.trim() }), 'start timer');
   const add = () => {
     const minutes = Number(form.minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) { toast('Minutes must be a whole number from 1 to 1440.', 'err'); return; }
-    run(() => db.put('sessions', { id: 'u' + Date.now().toString(36), date: form.date, subject: form.subject, minutes, activity: form.activity, gid: form.gid, note: form.note.trim(), createdAt: new Date().toISOString(), removedAt: null }), 'log session');
+    run(() => db.put('sessions', { id: uid(), date: form.date, subject: form.subject, minutes, activity: form.activity, gid: form.gid, note: form.note.trim(), createdAt: new Date().toISOString(), removedAt: null }), 'log session');
   };
 
   const focus = () => {
+    // A topic from another subject (or a stale deep link) must not ride along on the session.
+    const gs = groups(); if (form.gid && !gs.some(g => g.group.id === form.gid)) form.gid = '';
     const clock = h('div', { class: 'planner-clock', role: 'timer', 'aria-label': 'Elapsed study time' }, '00:00');
     if (timer) {
       const tick = () => {
@@ -56,7 +62,7 @@ export async function studyPage(root) {
         h('div', { class: 'planner-timer-display' }, clock, h('span', {}, 'Elapsed time'), h('button', { onclick: timer ? stop : start }, timer ? 'Stop and save session' : 'Start focus session'))),
       h('div', { class: 'planner-fields study-setup' },
         h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { form.gid = ''; setSubj(form.subject); draw(); })),
-        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...groups().map(g => [g.group.id, g.group.name])])),
+        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, g.group.name])])),
         h('label', {}, 'What are you doing?', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]))),
         h('label', {}, 'Session recap', bind('note', 'text', { placeholder: 'What did you cover?' }))),
       h('p', { class: 'mut' }, 'A session recap records what you did today. Topic resources and permanent notes stay in Syllabus.'));
@@ -73,16 +79,17 @@ export async function studyPage(root) {
       h('div', { class: 'planner-fields' }, h('label', {}, 'Date', bind('date', 'date')), h('label', {}, 'Minutes', bind('minutes', 'number', { min: 1 })),
         h('button', { onclick: add }, 'Add manual session')),
       h('h3', {}, 'Recent sessions'),
-      live.length ? h('div', { class: 'table-scroll' }, h('table', {}, h('tr', {}, ['Date','Subject','Topic','Activity','Minutes','Recap',''].map(x => h('th', {}, x))), live.slice(0, 12).map(s => row(s, false)))) : h('p', { class: 'mut' }, 'No sessions logged yet.'),
+      live.length ? h('div', { class: 'table-scroll' }, h('table', {}, h('tr', {}, ['Date','Subject','Topic','Activity','Minutes','Recap',''].map(x => h('th', {}, x))), live.slice(0, showAll ? live.length : 12).map(s => row(s, false)))) : h('p', { class: 'mut' }, 'No sessions logged yet.'),
+      live.length > 12 ? h('button', { onclick: () => { showAll = !showAll; draw(); } }, showAll ? 'Show latest 12' : `Show all ${live.length} sessions`) : null,
       gone.length ? h('button', { onclick: () => { removed = !removed; draw(); } }, `${removed ? 'Hide' : 'Show'} removed (${gone.length})`) : null,
       removed ? h('div', { class: 'table-scroll' }, h('table', {}, gone.map(s => row(s, true)))) : null);
   };
 
   const heatmap = () => {
-    const year = month.getFullYear(), mon = month.getMonth(), first = new Date(year, mon, 1), count = new Date(year, mon + 1, 0).getDate(), totals = new Map();
+    const year = heatMonth.getFullYear(), mon = heatMonth.getMonth(), first = new Date(year, mon, 1), count = new Date(year, mon + 1, 0).getDate(), totals = new Map();
     for (const s of sessions) if (!s.removedAt) totals.set(s.date, (totals.get(s.date) || 0) + s.minutes);
     const minutes = Array.from({ length: count }, (_, i) => totals.get(localISO(new Date(year, mon, i + 1))) || 0);
-    const move = step => { month = new Date(year, mon + step, 1); draw(); };
+    const move = step => { heatMonth = new Date(year, mon + step, 1); draw(); };
     return h('section', { class: 'panel planner-heatmap' }, h('h2', {}, 'Daily focus hours'), h('p', { class: 'mut' }, 'Darker days mean more time studied.'),
       h('div', { class: 'heatmap-header' }, h('button', { 'aria-label': 'Previous month', onclick: () => move(-1) }, '‹'),
         h('div', {}, h('strong', {}, first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), h('div', {}, `${duration(minutes.reduce((a,b) => a+b, 0))} logged · ${minutes.filter(Boolean).length} study days`)),

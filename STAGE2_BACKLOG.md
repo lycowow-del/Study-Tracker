@@ -36,11 +36,19 @@ Source: Sprint planning (S0–S2 complete; S3–S8 and extras pending).
 - [x] Command Center redesign: hero card, 5 KPI cards, subject readiness + next actions, more-detail collapsible
 - [x] New CSS tokens/components (hero, kpicard, twocol, navgroup, brandbox, sidebarfoot)
 
-## Sprint 4 — (details TBD)
-- [ ] (planning interview required before build)
+## Sprint 4 — Study workspace (DONE in v0.14.0)
+- [x] Study page (`#/study`): focus timer with elapsed clock, manual study log, daily focus heatmap
+- [x] Recent sessions table with remove/restore, plus "Add result" deep link for practice and assessment sessions
+- [x] Planner: "Start study" on every saved and missed plan item deep-links to the Study page; timer UI removed from Planner
+- [x] Shared `STUDY_ACTIVITIES` list used by both Planner and Study
 
-## Sprint 5 — Fixes
-- [ ] (not started)
+## Sprint 5 — Midpoint fix checkpoint (DONE in v0.14.1)
+- [x] Study log no longer silently stops at 12 sessions (Show all N / Show latest 12)
+- [x] Session ids carry a random suffix, so two writes in the same millisecond both survive
+- [x] Topic is validated against the current subject before a session is saved (no orphan gid from a stale deep link)
+- [x] Heatmap keeps the month you were viewing when you leave the page and return
+- [x] Dead `logPanel()` and its unused `timer` fetch removed from `js/planner-view.js`
+- [x] `data/far-index.json` deleted for good and dropped from `sw.js` ASSETS
 
 ## Sprint 6 — Redesign
 - [ ] (not started)
@@ -62,5 +70,6 @@ Source: Sprint planning (S0–S2 complete; S3–S8 and extras pending).
 - [ ] README section: Redirect URIs to paste into Microsoft Entra ID app registration
 
 ## Open decisions
-- FAR TOS: resolved — official TOS sheet (70) replaces the 139-file materials index (far-index.json removed; not seeded anymore)
+- FAR TOS: resolved — official TOS sheet replaces the 139-file materials index (far-index.json deleted in v0.14.1; no longer seeded, cached, or shipped)
+- TOS sheet totals: TAX rows sum to 62 while the sheet states 70, RFBT rows sum to 100 while it states 98. Weights are used as relative values, so this only under-weights the rows the sheet leaves unlabelled; left as recorded, not adjusted by hand.
 - OneDrive scope: app folder vs full drive access; personal vs work/school account (affects consent) (user said "dont execute yet")

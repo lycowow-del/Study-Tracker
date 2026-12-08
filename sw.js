@@ -1,10 +1,10 @@
 // Service worker: keeps the app shell available offline. Bump VERSION on every release so browsers install the update.
 // It never touches IndexedDB, so your study data is unaffected by updates or by clearing this cache.
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const CACHE = 'cpale-tracker-' + VERSION;
 // Every entry must exist in the repo: cache.addAll rejects the whole install if one URL 404s, which silently kills offline mode and update delivery.
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './css/app.css',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './data/far-index.json', './data/syllabi.json',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './data/syllabi.json',
   './js/analytics-view.js', './js/analytics.js', './js/assessments.js', './js/backup.js', './js/calendar.js', './js/dashboard.js', './js/data.js', './js/db.js', './js/links.js', './js/main.js', './js/model.js',
   './js/planner-view.js', './js/planner.js', './js/study-view.js', './js/pwa.js', './js/reco.js', './js/screening.js', './js/sprint2.js', './js/syllabus-edit.js', './js/tools.js', './js/ui.js', './js/version.js', './js/views.js'];
 
