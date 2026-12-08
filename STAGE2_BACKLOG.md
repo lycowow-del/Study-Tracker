@@ -50,8 +50,15 @@ Source: Sprint planning (S0–S2 complete; S3–S8 and extras pending).
 - [x] Dead `logPanel()` and its unused `timer` fetch removed from `js/planner-view.js`
 - [x] `data/far-index.json` deleted for good and dropped from `sw.js` ASSETS
 
-## Sprint 6 — Redesign
-- [ ] (not started)
+## Sprint 6 — Readable, LMS-style redesign (DONE in v0.15.0)
+- [x] One control system on every page: one filled primary action per panel, quiet secondary buttons, number fields carry their unit inside the field
+- [x] Planner: sub-tabs (Plan / This week / Time split / Settings); weekday availability is a 7-column grid instead of a wrapping row of inputs
+- [x] Screening: confidence only. One 1-10 rating per subtopic, nothing mandatory, no rounds and no quiz
+- [x] Screening quiz scores from older versions are no longer read as evidence
+- [x] A self-rating is evidence at a discount: worth 3 question-equivalents, never counted as questions, and it can never reach Mastered on its own
+- [x] Analytics: one plain-language headline (what is weak, what to start on) plus a 5-column table; the 12-column internals, study time and trends are folded behind disclosures
+- [x] Dashboard and Planner rank by self-rating when nothing is measured, labelled as such
+- [x] Danger-zone copy now states that reset restores all six worksheets and loses syllabus edits
 
 ## Sprint 7–8 — Coursework
 - [ ] (planning interview required before build)

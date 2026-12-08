@@ -63,7 +63,7 @@ export async function dashboardPage(root) {
       // Subject readiness
       h('section', { class: 'panel' },
         h('h2', {}, 'Subject readiness'),
-        h('p', { class: 'mut', style: 'margin:0 0 10px' }, 'Readiness is based on screening and assessment results.'),
+        h('p', { class: 'mut', style: 'margin:0 0 10px' }, 'Readiness blends assessment results with your 1–10 self-ratings. A rating counts as light evidence; a logged result counts for more.'),
         h('table', {}, h('tr', {}, ['Subject', 'Mastered', 'Developing', 'Weak', 'Too little', 'Notes'].map(x => h('th', {}, x))),
           data.map(x => h('tr', {}, h('td', {}, x.s), x.groups.length
             ? [x.res.counts.Mastered, x.res.counts.Developing, x.res.counts.Weak, x.res.counts['Too little evidence'], `${x.cov.done}/${x.cov.total}`].map(v => h('td', {}, v))
@@ -71,7 +71,7 @@ export async function dashboardPage(root) {
       // Next actions
       cur && cur.groups.length
         ? (function () {
-            const hasScr = d.rounds.some(r => !r.removedAt && r.subject === S.subj && d.screenings.some(s => s.roundId === r.id && s.total > 0));
+            const hasScr = cur.res.selfRated > 0;
             const rec = recommend({ per: cur.res.per, cS, cA, now, hasScreening: hasScr, subject: S.subj, snoozed: d.snoozed, ticked: p => p.g.files.filter(f => done(f.id)).length, self: selfOf });
             const snooze = (id, until) => run(() => db.put('settings', { key: 'snoozed', items: { ...d.snoozed, [id]: until } }), 'snooze');
             const card = (r, isSnoozed) => h('div', { class: 'rec' }, h('span', { class: 'rt' }, r.title), hint(r.why),
@@ -89,12 +89,12 @@ export async function dashboardPage(root) {
         : h('section', { class: 'panel' }, h('h2', {}, 'Next actions'), h('div', { class: 'mut' }, `${S.subj} has no syllabus yet. Add topics in Syllabus.`))));
 
     // More detail
-    const weakest = cur && cur.groups.length ? cur.res.per.filter(p => p.Q >= cS.minQ && p.S != null).sort((a, b) => a.S - b.S).slice(0, 5) : [];
+    const weakest = cur && cur.groups.length ? cur.res.per.filter(p => (p.Q >= cS.minQ || p.self != null) && p.S != null).sort((a, b) => a.S - b.S).slice(0, 5) : [];
     const src = cur && cur.groups.length ? buildSources({ rounds: d.rounds, screenings: d.screenings, assessments: d.assessments, rows: d.rows, subject: S.subj, skipTypes: skip }).slice(-5).reverse() : [];
     const feed = activityFeed({ assessments: d.assessments, rounds: d.rounds, progress: d.prog, nodes: d.nodes });
     root.append(h('details', { class: 'more', style: 'margin-top:16px' }, h('summary', {}, 'More detail: weakest subtopics, results, activity'),
       h('div', { class: 'grid', style: 'margin-top:8px' },
-        h('div', { class: 'panel' }, h('h2', {}, `Weakest subtopics (${S.subj})`), weakest.length ? h('table', {}, weakest.map(p => h('tr', {}, h('td', {}, p.g.group.name), h('td', {}, fmt(p.S)), h('td', { class: 'mut' }, `${p.Q} q`), h('td', {}, pill(p.status))))) : h('div', { class: 'mut' }, `Shows once a subtopic has ${cS.minQ}+ questions.`)),
+        h('div', { class: 'panel' }, h('h2', {}, `Weakest subtopics (${S.subj})`), weakest.length ? h('table', {}, weakest.map(p => h('tr', {}, h('td', {}, p.g.group.name), h('td', {}, fmt(p.S)), h('td', { class: 'mut' }, p.Q ? `${p.Q} q` : `self ${p.self}/10`), h('td', {}, pill(p.status))))) : h('div', { class: 'mut' }, 'Rate a subtopic in Screening, or log an assessment.')),
         h('div', { class: 'panel' }, h('h2', {}, `Recent results (${S.subj})`), src.length ? src.map(s => h('div', {}, `${s.name} · ${s.date} · ${fmt(s.score)}`, h('div', { class: 'bar' }, h('i', { style: `width:${s.score}%` })))) : h('div', { class: 'mut' }, 'No results yet.')),
         h('div', { class: 'panel' }, h('h2', {}, 'Recent activity'), feed.length ? feed.map(e => h('div', {}, h('span', { class: 'mut' }, e.ts.slice(0, 10) + ' '), e.text)) : h('div', { class: 'mut' }, 'Nothing yet.')),
         h('div', { class: 'panel' }, h('h2', {}, 'Assessment time'), h('div', {}, `${wk.minutes} min in ${wk.count} assessment${wk.count === 1 ? '' : 's'}, last 7 days`), hint('Separate from the study log: assessment minutes are not added to planned hours.')))));

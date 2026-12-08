@@ -6,7 +6,7 @@ const DAY = 864e5, fmt = x => (+x.toFixed(1)) + '%', dnum = d => Math.floor(Date
 // Every recommendation says why (with numbers) and can be snoozed. Priority: baseline > weak (by gap) > retests > thin evidence > not started.
 export function recommend({ per, cS, cA, now, hasScreening, subject, snoozed = {}, ticked = () => 0, self = () => null }) {
   const out = [];
-  if (!hasScreening) out.push({ id: 'baseline:' + subject, kind: 'baseline', priority: 1000, title: `Run your baseline screening for ${subject}`, why: 'There is no screening round yet, so your weak points are unknown. Screening gives every subtopic a starting score.', link: '#/screening' });
+  if (!hasScreening) out.push({ id: 'baseline:' + subject, kind: 'baseline', priority: 1000, title: `Rate your confidence for ${subject}`, why: 'No subtopic has a self-rating yet, so there is nothing to prioritise. Screening is one 1-10 rating per subtopic, it takes a few minutes and needs no test.', link: '#/screening' });
   // Open always lands on the exact subtopic, scrolled to and highlighted, so no searching is needed.
   const focus = gid => '#/syllabus?subj=' + subject + '&focus=' + encodeURIComponent(gid);
   const selfOf = id => { const v = Number(self(id)); return selfOk(v) ? v : null; };

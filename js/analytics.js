@@ -1,6 +1,9 @@
 // Pure analytics engine (no DOM or IndexedDB). Formulas are those approved for Package 6 (P6-D1 to P6-D6).
 import { todayNum } from './model.js';
-export const DEFAULT_ANALYTICS = { halfLifeDays: 60, repeatFactor: 0.5, masteryQ: 20, masteryA: 2, retentionDays: 14, retentionMinQ: 5, recentDays: 30 };
+export const DEFAULT_ANALYTICS = { halfLifeDays: 60, repeatFactor: 0.5, masteryQ: 20, masteryA: 2, retentionDays: 14, retentionMinQ: 5, recentDays: 30, selfWeight: 3 };
+// A 1-10 self-rating is evidence at a discount: it weighs like this many questions, so it moves the
+// score without ever being counted as questions, and measured results still outrank it.
+export const SELF_WEIGHT = 3;
 const DAY = 864e5;
 export const dayNum = d => Math.floor(Date.parse(d + 'T00:00:00Z') / DAY);
 export const ageDays = (date, now) => Math.max(0, todayNum(now) - dayNum(date));
@@ -9,13 +12,18 @@ export const factor = (it, c, now) => (it.attempt === 'repeat' ? c.repeatFactor 
 const sum = (a, f) => a.reduce((x, i) => x + f(i), 0);
 const pct = (n, d) => d > 0 ? 100 * n / d : null;
 
-// Evidence = screening scores + count-based assessment rows. Percent-only rows (n unknown) are counted but excluded.
-export function buildEvidence({ rounds, screenings, assessments, rows, skipTypes = new Set() }) {
-  const R = new Map(rounds.filter(r => !r.removedAt).map(r => [r.id, r])), A = new Map(assessments.filter(a => !a.removedAt && !skipTypes.has(a.typeId)).map(a => [a.id, a]));
+// Evidence = count-based assessment rows + the 1-10 self-rating. Screening quiz scores are no longer
+// used: the Sprint 6 screening page records confidence only, so any correct/total kept from older
+// versions stays in storage but never reaches a score. Percent-only rows (n unknown) are excluded.
+export function buildEvidence({ assessments, rows, progress, prog, skipTypes = new Set(), cA = DEFAULT_ANALYTICS }) {
+  const A = new Map(assessments.filter(a => !a.removedAt && !skipTypes.has(a.typeId)).map(a => [a.id, a]));
   const items = [], excluded = {};
-  for (const s of screenings) {
-    const r = R.get(s.roundId); if (!r || !(s.total > 0)) continue;
-    items.push({ groupId: s.groupId, source: 's:' + r.id, kind: 'screening', subject: r.subject, date: r.date, attempt: 'first', correct: s.correct, total: s.total, unanswered: 0, difficulty: '', typeId: '' });
+  const W = Number(cA.selfWeight) > 0 ? Number(cA.selfWeight) : SELF_WEIGHT;
+  const P = Array.isArray(progress) ? progress : Object.values(progress || prog || {});
+  for (const p of P) {
+    const v = Number(p && p.self), rating = Number.isFinite(v) && v >= 1 && v <= 10 ? v : null;
+    if (rating == null) continue;
+    items.push({ groupId: p.id, source: 'self:' + p.id, kind: 'self', subject: '', date: String(p.updatedAt || '').slice(0, 10) || null, attempt: 'first', correct: W * rating / 10, total: W, unanswered: 0, difficulty: '', typeId: '', rating });
   }
   for (const w of rows) {
     const a = A.get(w.assessmentId); if (!a) continue;
@@ -24,22 +32,29 @@ export function buildEvidence({ rounds, screenings, assessments, rows, skipTypes
   }
   return { items, excluded };
 }
-export function classify(S, Q, A, cA, cS) {
-  if (Q === 0) return { status: 'Too little evidence', sub: 'Not started' };
-  if (Q < cS.minQ) return { status: 'Too little evidence', sub: 'Tentative' };
+// Bands come from the blended score, so a self-rating can make a subtopic Weak or Developing. Mastery
+// still needs measured questions, and a self-only subtopic is never labelled Mastered.
+export function classify(S, Q, A, cA, cS, hasSelf = false) {
+  if (Q === 0 && !hasSelf) return { status: 'Too little evidence', sub: 'Not started' };
   if (S < cS.weakBelow) return { status: 'Weak', sub: '' };
   if (S < cS.strongFrom) return { status: 'Developing', sub: '' };
   if (Q >= cA.masteryQ && A >= cA.masteryA) return { status: 'Mastered', sub: '' };
+  if (Q < cS.minQ) return { status: 'Too little evidence', sub: hasSelf ? 'Self-rated' : 'Tentative' };
   return { status: 'Too little evidence', sub: 'Strong so far' };
 }
 export function statsFor(items, cA, cS, now) {
-  const Q = sum(items, i => i.total), A = new Set(items.map(i => i.source)).size;
+  const measured = items.filter(i => i.kind !== 'self'), selfs = items.filter(i => i.kind === 'self');
+  const Q = sum(measured, i => i.total), A = new Set(measured.map(i => i.source)).size;
   let wc = 0, wt = 0;
-  for (const i of items) { const f = factor(i, cA, now); wc += i.correct * f; wt += i.total * f; }
-  const S = pct(wc, wt), asm = items.filter(i => i.kind === 'assessment'), first = items.filter(i => i.attempt === 'first'), recent = items.filter(i => ageDays(i.date, now) <= cA.recentDays);
-  return { Q, A, S, raw: pct(sum(items, i => i.correct), Q), accuracy: pct(sum(asm, i => i.correct), sum(asm, i => i.total - i.unanswered)),
+  for (const i of measured) { const f = factor(i, cA, now); wc += i.correct * f; wt += i.total * f; }
+  // The self-rating keeps its own weight and never fades: it is your current judgement, not a result.
+  for (const i of selfs) { wc += i.correct; wt += i.total; }
+  const S = pct(wc, wt), asm = measured.filter(i => i.kind === 'assessment'), first = measured.filter(i => i.attempt === 'first'), recent = measured.filter(i => ageDays(i.date, now) <= cA.recentDays);
+  const rating = selfs.length ? selfs[selfs.length - 1].rating : null;
+  return { Q, A, S, self: rating, selfOnly: selfs.length > 0 && measured.length === 0,
+    raw: pct(sum(measured, i => i.correct), Q), accuracy: pct(sum(asm, i => i.correct), sum(asm, i => i.total - i.unanswered)),
     unansweredRate: pct(sum(asm, i => i.unanswered), sum(asm, i => i.total)), firstAcc: pct(sum(first, i => i.correct), sum(first, i => i.total)),
-    recent: pct(sum(recent, i => i.correct), sum(recent, i => i.total)), recentQ: sum(recent, i => i.total), lastDate: items.reduce((m, i) => i.date > m ? i.date : m, ''), ...classify(S, Q, A, cA, cS) };
+    recent: pct(sum(recent, i => i.correct), sum(recent, i => i.total)), recentQ: sum(recent, i => i.total), lastDate: measured.reduce((m, i) => i.date > m ? i.date : m, ''), ...classify(S, Q, A, cA, cS, selfs.length > 0) };
 }
 // groups: [{group:{id}, topic, files, size}] from screenGroups(). difficulty filter keeps only assessment items with that rating.
 export function analyze({ groups, items, excluded, cA, cS, now, difficulty = '' }) {
@@ -47,13 +62,14 @@ export function analyze({ groups, items, excluded, cA, cS, now, difficulty = '' 
   const use = items.filter(i => gs.has(i.groupId) && (!difficulty || (i.kind === 'assessment' && i.difficulty === difficulty)));
   const by = new Map(); for (const i of use) (by.get(i.groupId) || by.set(i.groupId, []).get(i.groupId)).push(i);
   const per = groups.map(g => ({ g, excluded: excluded[g.group.id] || 0, ...statsFor(by.get(g.group.id) || [], cA, cS, now) }));
-  const counts = { Mastered: 0, Developing: 0, Weak: 0, 'Too little evidence': 0, notStarted: 0, tentative: 0, strongSoFar: 0 };
+  const counts = { Mastered: 0, Developing: 0, Weak: 0, 'Too little evidence': 0, notStarted: 0, tentative: 0, selfRated: 0, strongSoFar: 0 };
   for (const p of per) {
     counts[p.status]++;
-    if (p.status === 'Too little evidence') { if (p.sub === 'Not started') counts.notStarted++; else if (p.sub === 'Tentative') counts.tentative++; else counts.strongSoFar++; }
+    if (p.status === 'Too little evidence') { if (p.sub === 'Not started') counts.notStarted++; else if (p.sub === 'Tentative') counts.tentative++; else if (p.sub === 'Self-rated') counts.selfRated++; else counts.strongSoFar++; }
   }
-  return { per, counts, use, total: groups.length,
-    screeningExcluded: difficulty ? items.filter(i => i.kind === 'screening' && gs.has(i.groupId)).length : 0,
+  const selfRated = per.filter(p => p.self != null).length;
+  return { per, counts, use, total: groups.length, selfRated,
+    screeningExcluded: 0,
     excludedPct: Object.entries(excluded).filter(([k]) => gs.has(k)).reduce((a, [, n]) => a + n, 0) };
 }
 // Question-weighted comparison of assessments by any key (type, difficulty). Raw, not faded.
@@ -67,6 +83,7 @@ export function bucket(items, keyFn) {
 export function nextAction(p, cA, cS, now, ticked) {
   if (p.status === 'Weak') return `Review ${p.g.size} notes files (${ticked} ticked), practice, then retest`;
   if (p.status === 'Developing') return `Practice, then retest after at least ${cA.retentionDays} days`;
+  if (p.sub === 'Self-rated') return `You rated this ${p.self}/10. Sit a short quiz on it when you can to confirm`;
   if (p.status === 'Mastered') { const age = ageDays(p.lastDate, now); return age > cA.recentDays ? `Retention check due: last evidence ${age} days ago` : 'Maintain; retest later to confirm retention'; }
   if (p.sub === 'Strong so far') return `Strong so far. Log about ${Math.max(0, cA.masteryQ - p.Q)} more questions and ${Math.max(0, cA.masteryA - p.A)} more assessment(s) to confirm mastery`;
   return `Log an assessment covering this subtopic (about ${Math.max(0, cS.minQ - p.Q)} more questions for a usable score)`;
@@ -74,12 +91,9 @@ export function nextAction(p, cA, cS, now, ticked) {
 
 // ---- Package 6B ----
 // One point per source (screening round or assessment): question-weighted score over its count-based rows.
-export function buildSources({ rounds, screenings, assessments, rows, subject, skipTypes = new Set() }) {
+// One point per assessment. Screening rounds are no longer sources: their quiz scores are not used.
+export function buildSources({ assessments, rows, subject, skipTypes = new Set() }) {
   const out = [];
-  for (const r of rounds.filter(r => !r.removedAt && r.subject === subject)) {
-    const ss = screenings.filter(s => s.roundId === r.id && s.total > 0), T = sum(ss, s => s.total);
-    if (T > 0) out.push({ id: 's:' + r.id, kind: 'screening', name: r.name, date: r.date, attempt: 'first', correct: sum(ss, s => s.correct), total: T, score: pct(sum(ss, s => s.correct), T), expected: null, difficulty: '', errorCounts: {}, missed: 0 });
-  }
   const by = new Map();
   for (const w of rows) if (w.mode !== 'pct') (by.get(w.assessmentId) || by.set(w.assessmentId, []).get(w.assessmentId)).push(w);
   for (const a of assessments) {

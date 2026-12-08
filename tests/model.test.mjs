@@ -159,15 +159,23 @@ const ev = buildEvidence({ rounds: [{ id: 'r1', subject: 'FAR', date: '2026-10-0
   screenings: [{ roundId: 'r1', groupId: 'g1', correct: 3, total: 4 }, { roundId: 'r2', groupId: 'g1', correct: 1, total: 1 }],
   assessments: [{ id: 'a1', subject: 'FAR', date: '2026-10-03', attemptKind: 'repeat', difficulty: 'Hard', typeId: 't-quiz' }, { id: 'a2', subject: 'FAR', date: '2026-10-04', removedAt: 'x' }],
   rows: [{ assessmentId: 'a1', groupId: 'g1', mode: 'count', correct: 5, total: 6, unanswered: 1 }, { assessmentId: 'a1', groupId: 'g2', mode: 'pct', pct: 80 }, { assessmentId: 'a2', groupId: 'g1', mode: 'count', correct: 1, total: 1 }] });
-assert.equal(ev.items.length, 2, 'removed round and assessment ignored'); assert.equal(ev.excluded.g2, 1, 'percent-only counted, not used');
-assert.deepEqual(ev.items.map(i => i.attempt), ['first', 'repeat']);
+assert.equal(ev.items.length, 1, 'removed assessment ignored, screening scores no longer evidence'); assert.equal(ev.excluded.g2, 1, 'percent-only counted, not used');
+assert.deepEqual(ev.items.map(i => i.attempt), ['repeat']);
+// Sprint 6: a 1-10 self-rating is evidence at a discount and never a question count
+const sev = buildEvidence({ assessments: [], rows: [], progress: [{ id: 'g1', self: 8, updatedAt: '2026-10-20T10:00:00Z' }] });
+assert.equal(sev.items.length, 1); assert.equal(sev.items[0].kind, 'self');
+const ss6 = stf(sev.items); assert.equal(ss6.Q, 0); assert.equal(ss6.S, 80); assert.equal(ss6.status, 'Weak', 'a self-rating can band a subtopic on its own'); assert.equal(ss6.sub, '');
+assert.equal(ss6.self, 8, 'rating is available for display'); assert.equal(ss6.selfOnly, true);
+const ss6b = stf([sev.items[0], mk(18, 20)]);
+assert.equal(ss6b.Q, 20, 'self weight is not counted as questions');
+assert(Math.abs(ss6b.S - 100 * 20.4 / 23) < 1e-9, 'self-rating moves the blended score: 18 + 3x0.8 over 20 + 3');
 // analyze: breakdown adds up; difficulty filter drops screening
 const gp6 = n => ({ group: { id: n }, topic: { id: 't', name: 'T' }, files: [{ id: 'f' + n }], size: 1 });
 const A1 = analyze({ groups: [gp6('g1'), gp6('g2'), gp6('g3')], items: [mk(10, 10, { groupId: 'g1' }), mk(10, 10, { groupId: 'g1' }), mk(2, 10, { groupId: 'g2', kind: 'screening' })], excluded: { g3: 2 }, cA, cS, now: NOW });
 assert.equal(A1.counts.Mastered + A1.counts.Developing + A1.counts.Weak + A1.counts['Too little evidence'], 3, 'sums to subtopics');
 assert.deepEqual([A1.counts.Mastered, A1.counts.Weak, A1.counts.notStarted, A1.excludedPct], [1, 1, 1, 2]);
 const A2 = analyze({ groups: [gp6('g1'), gp6('g2')], items: [mk(10, 10, { groupId: 'g1', difficulty: 'Hard' }), mk(2, 10, { groupId: 'g2', kind: 'screening' }), mk(9, 10, { groupId: 'g1', difficulty: 'Easy' })], excluded: {}, cA, cS, now: NOW, difficulty: 'Hard' });
-assert.equal(A2.per[0].Q, 10); assert.equal(A2.per[1].sub, 'Not started'); assert.equal(A2.screeningExcluded, 1);
+assert.equal(A2.per[0].Q, 10); assert.equal(A2.per[1].sub, 'Not started'); assert.equal(A2.screeningExcluded, 0, 'screening scores are never a source now');
 // buckets and actions
 const bk = bucket([mk(8, 10, { typeId: 'a' }), mk(10, 10, { typeId: 'a', attempt: 'repeat' }), mk(5, 10, { typeId: 'b' }), mk(9, 9, { kind: 'screening', typeId: '' })], i => i.typeId);
 assert.equal(bk.length, 2); assert.deepEqual([bk[0].Q, bk[0].n, bk[0].score, bk[0].first], [20, 2, 90, 80]);
@@ -185,8 +193,8 @@ const src0 = buildSources({ rounds: [{ id: 'r1', subject: 'FAR', name: 'Baseline
   screenings: [{ roundId: 'r1', groupId: 'a', correct: 3, total: 4 }, { roundId: 'r1', groupId: 'b', correct: 5, total: 6 }, { roundId: 'r2', groupId: 'a', correct: 1, total: 1 }, { roundId: 'r3', groupId: 'a', correct: 1, total: 1 }],
   assessments: [{ id: 'x1', subject: 'FAR', name: 'Quiz', date: '2026-09-01', attemptKind: 'first', expected: 70, difficulty: 'Hard', errorCounts: { e: 2 } }, { id: 'x2', subject: 'FAR', name: 'PctOnly', date: '2026-09-02', attemptKind: 'first' }],
   rows: [{ assessmentId: 'x1', mode: 'count', correct: 6, total: 10 }, { assessmentId: 'x2', mode: 'pct', pct: 90 }], subject: 'FAR' });
-assert.equal(src0.length, 2, 'other subject, removed round and percent-only assessment excluded');
-assert.deepEqual([src0[0].name, src0[0].correct, src0[0].total, src0[0].score], ['Baseline', 8, 10, 80]); assert.deepEqual([src0[1].kind, src0[1].score, src0[1].missed, src0[1].expected], ['assessment', 60, 4, 70]);
+assert.equal(src0.length, 1, 'screening rounds are no longer trend sources; percent-only assessment excluded');
+assert.deepEqual([src0[0].kind, src0[0].name, src0[0].correct, src0[0].total, src0[0].score], ['assessment', 'Quiz', 6, 10, 60]); assert.deepEqual([src0[0].missed, src0[0].expected], [4, 70]);
 let reg = linreg([{ x: 0, y: 50 }, { x: 10, y: 60 }, { x: 20, y: 70 }]); assert(Math.abs(reg.slope - 1) < 1e-12 && Math.abs(reg.intercept - 50) < 1e-9);
 assert.equal(linreg([{ x: 1, y: 1 }]), null); assert.equal(linreg([{ x: 1, y: 1 }, { x: 1, y: 2 }]), null);
 const four = [aa('2026-09-01', 50), aa('2026-09-11', 60), aa('2026-09-21', 70), aa('2026-10-01', 80)];

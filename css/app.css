@@ -104,3 +104,32 @@ input[type=date],input[type=color]{background:#fff;color:var(--tx);border:1px so
 .planner-study{margin-top:16px}.planner-timer{display:grid;gap:24px;align-items:center;background:#103731;color:#fff;border-radius:14px;padding:clamp(16px,4vw,36px);margin-bottom:22px}.planner-timer h2{font-size:clamp(26px,4vw,38px);margin:8px 0;color:#fff}.planner-timer p{color:#ddf3eb;margin:0}.planner-timer-state{display:inline-block;border:1px solid #82b4a7;color:#ddf3eb;border-radius:999px;font-size:12px;font-weight:750;letter-spacing:.09em;padding:4px 10px}.planner-timer-display{display:grid;justify-items:center;gap:6px;padding:16px 6px;border-radius:14px;background:#1b4840;min-width:0;text-align:center}.planner-clock{font-size:clamp(36px,8vw,80px);line-height:1;letter-spacing:-.055em;font-weight:750;font-variant-numeric:tabular-nums}.planner-timer button{background:#baf0d7;color:#102e27;border-color:#baf0d7;font-weight:750;margin-top:6px}.planner-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:12px;align-items:end}.planner-fields label{display:grid;gap:5px;min-width:0;font-weight:600}.planner-fields label>*{width:100%;min-width:0}
 .planner-heatmap{margin-top:0}.heatmap-header{display:flex;justify-content:space-between;align-items:center;text-align:center;gap:8px;margin:16px 0}.heatmap-header button{min-width:44px;font-size:23px}.heatmap-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.heatmap-day{display:grid;gap:2px;align-content:start;min-height:54px;border-radius:6px;padding:4px 1px}.heatmap-day span{font-size:12px;overflow-wrap:anywhere}.heatmap-level-0{background:#f0f4f2;color:#425a52}.heatmap-level-1{background:#ceeee1;color:#163e34}.heatmap-level-2{background:#8ed0b7;color:#10382e}.heatmap-level-3{background:#176a5d;color:#fff}
 @media(min-width:720px){.planner-timer{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}}@media(min-width:1180px){.study-columns{grid-template-columns:minmax(0,1.25fr) minmax(360px,.75fr)}}
+
+/* ---- Sprint 6: one visual system for controls, forms and tables ---- */
+button{font-weight:600;color:var(--tx);transition:background .12s ease,border-color .12s ease}
+button:hover{background:#f5f2fb;border-color:var(--ac)}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+/* Exactly one filled action per panel. */
+.btn-primary{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700;padding:8px 16px}
+.btn-primary:hover{background:var(--ac2);border-color:var(--ac2);color:#fff}
+/* A number field that shows its unit inside the field, so labels stay short. */
+.numwrap{position:relative;display:inline-flex;align-items:center}
+.numwrap .num{width:78px;padding-right:28px;text-align:left}
+.numwrap .unit{position:absolute;right:10px;font-size:11px;color:var(--mut);pointer-events:none}
+/* Seven day columns instead of a wrapping paragraph of inputs. */
+.daygrid{width:auto;border-collapse:separate;border-spacing:6px 4px;margin-left:-6px}
+.daygrid th{border:0;padding:0 0 2px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);text-align:center}
+.daygrid td{border:0;padding:0;text-align:center}
+.daygrid tr>td:first-child{text-align:left;color:var(--mut);font-size:12px;padding-right:6px}
+.daygrid .num{width:66px;text-align:center;padding-right:24px}
+.daygrid .unit{right:7px}
+/* Labelled groups for short settings. */
+.fieldgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.field{display:grid;gap:5px;align-content:start}
+.field>span:first-child{font-size:12px;font-weight:600;color:var(--mut)}
+/* Readable tables: real row rhythm and a quiet last column. */
+.ana td,.ana th{padding:9px 10px}
+.ana tbody tr:hover,.ana tr:hover{background:var(--surface3)}
+.ana td:last-child{color:var(--mut);font-size:13px}
+.scr td,.scr th{padding:8px 10px}
+.scr select.self{width:100%;max-width:190px}

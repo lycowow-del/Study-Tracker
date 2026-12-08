@@ -71,5 +71,5 @@ export async function dataMgmt(root) {
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Data summary'),
       h('table', {}, Object.keys(c).filter(k => k !== 'meta').map(k => h('tr', {}, h('td', {}, LABELS[k]), h('td', {}, c[k]))))),
     h('div', { class: 'panel danger', style: 'margin-top:10px' }, h('h2', {}, 'Danger zone'),
-      h('div', { class: 'mut' }, 'Erases everything and reloads the built-in FAR index. A safety copy is downloaded first.'), h('div', { class: 'tool' }, rin, rb)));
+      h('div', { class: 'mut' }, 'Erases every record and reloads the six built-in syllabus worksheets. Your edits to those worksheets, your notes links, ticks and confidence ratings are lost. A safety copy is downloaded first.'), h('div', { class: 'tool' }, rin, rb)));
 }
