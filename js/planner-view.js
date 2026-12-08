@@ -84,7 +84,7 @@ export async function plannerPage(root) {
     const suggest = () => { const { subjects, due } = subjectData(); S.preview = generatePlan({ start: t, cfg: d.cfg, subjects, due, cS: d.cS }); draw(); };
     const accept = () => { const { remove, add } = mergePlan(d.plan, planItems(S.preview.days, new Date().toISOString()), t); run(async () => { for (const p of remove) await db.del('plan', p.id); await db.putMany('plan', add); S.preview = null; toast('Plan saved'); }, 'save plan'); };
     const item = p => { const c = h('input', { type: 'checkbox', 'aria-label': 'Done' }); c.checked = p.done; c.addEventListener('change', () => run(() => db.put('plan', { ...p, done: c.checked }), 'plan item'));
-      return h('div', { class: 'frow', style: 'align-items:center' }, c, h('span', {}, `${p.date.slice(5)} · ${p.subject} · ${p.name} · ${p.minutes} min · ${p.label}`), h('button', { onclick: () => run(() => db.del('plan', p.id), 'remove plan item') }, '✕')); };
+      return h('div', { class: 'frow', style: 'align-items:center' }, c, h('span', {}, `${p.date.slice(5)} · ${p.subject} · ${p.name} · ${p.minutes} min · ${p.label}`), h('a', { class:'btnlink', href:`#/study?subj=${encodeURIComponent(p.subject)}&gid=${encodeURIComponent(p.gid || '')}` }, 'Start study'), h('button', { onclick: () => run(() => db.del('plan', p.id), 'remove plan item') }, '✕')); };
     const pv = S.preview;
     return P('Plan', h('div', { class: 'tool' }, h('button', { onclick: suggest }, upcoming.length ? 'Re-plan from today' : 'Suggest a plan for the next 7 days'), h('span', { class: 'mut' }, 'Saving replaces only future unfinished items. Past and ticked items are kept.')),
       pv ? h('div', { class: 'panel', style: 'margin-bottom:8px' }, h('h2', {}, 'Suggested plan (not saved yet)'),
@@ -109,6 +109,6 @@ export async function plannerPage(root) {
       h('div', { class: 'mut' }, 'Share of need = each subject\'s total (Strong cut-off minus score) x notes files, as a percent of all subjects with something left to improve. Subjects with no syllabus yet show a dash.'));
   };
 
-  const draw = () => { root.replaceChildren(h('h1', {}, 'Planner'), weekPanel(), planPanel(), logPanel(), allocPanel(), settingsPanel()); };
+  const draw = () => { root.replaceChildren(h('h1', {}, 'Planner'), h('p', { class:'mut' }, 'Build your schedule here, then start the work from Study.'), weekPanel(), planPanel(), allocPanel(), settingsPanel()); };
   try { await load(); draw(); } catch (e) { report(e, 'planner'); }
 }

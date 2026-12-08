@@ -8,12 +8,15 @@ import { dataMgmt, checkReminder } from './data.js';
 import { analyticsPage } from './analytics-view.js';
 import { toolsPage } from './tools.js';
 import { plannerPage } from './planner-view.js';
+import { studyPage } from './study-view.js';
 import { calendarPage } from './calendar.js';
 import { registerPwa, initOffline } from './pwa.js';
 const GROUPS = [
-  ['WORKSPACE', [['dashboard','Command Center',dashboardPage],['syllabus','Syllabus',syllabus],['screening','Screening',screening],['assessments','Assessments',assessments],['analytics','Analytics',analyticsPage]]],
-  ['STUDY & SETTINGS', [['planner','Planner',plannerPage],['tools','Study Tools',toolsPage],['data','Data Management',dataMgmt],['calendar','Calendar',calendarPage],['settings','Settings',settings]]]
+  ['STUDY', [['dashboard','Overview',dashboardPage],['study','Study',studyPage],['planner','Planner',plannerPage],['calendar','Calendar',calendarPage],['syllabus','Syllabus',syllabus]]],
+  ['RESULTS', [['screening','Screening',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
+  ['SETTINGS', [['settings','Settings',settings]]]
 ];
+const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt]];
 addEventListener('error', e => report(e.error || e.message, 'window'));
 addEventListener('unhandledrejection', e => report(e.reason, 'promise'));
 const nav = document.getElementById('nav'), main = document.getElementById('main');
@@ -26,11 +29,23 @@ document.getElementById('menu').addEventListener('click', () => document.body.cl
 nav.addEventListener('click', e => { if (e.target.closest('a')) document.body.classList.remove('open'); });
 async function route() {
   const id = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'dashboard';
-  const all = GROUPS.flatMap(([,items]) => items);
+  const all = [...GROUPS.flatMap(([,items]) => items), ...HIDDEN];
   const n = all.find(x => x[0] === id && x[2]) || all[0];
-  nav.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.id === n[0]));
+  main.dataset.route = n[0];
+  nav.querySelectorAll('a').forEach(a => {
+    const active = a.dataset.id === (['data','tools'].includes(n[0]) ? 'settings' : n[0]);
+    a.classList.toggle('on', active);
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   main.replaceChildren();
-  try { await n[2](main); } catch (e) { report(e, 'view ' + n[0]); main.append(h('p', { class: 'err' }, 'This page failed to load. See Settings > error log.')); }
+  try {
+    await n[2](main);
+    // Appended after the page renders: the tools page replaces main's children, which used to wipe this link.
+    if (['data','tools'].includes(n[0])) main.prepend(h('a', { class:'btnlink', href:'#/settings', style:'margin-bottom:12px;display:inline-block' }, '← Back to Settings'));
+    if (n[0] === 'settings') main.append(
+      h('section', { class:'panel', style:'margin-top:12px' }, h('h2', {}, 'Assessment types'), h('p', { class:'mut' }, 'Configure the practice methods available when adding assessment results.'), h('a', { class:'btnlink', href:'#/tools' }, 'Manage assessment types')),
+      h('section', { class:'panel', style:'margin-top:12px' }, h('h2', {}, 'Data Management'), h('p', { class:'mut' }, 'Back up, export, restore, or reset your study records. No daily setup is needed.'), h('a', { class:'btnlink', href:'#/data' }, 'Manage study data')));
+  } catch (e) { report(e, 'view ' + n[0]); main.append(h('p', { class: 'err' }, 'This page failed to load. See Settings > error log.')); }
 }
 addEventListener('hashchange', route);
 (async () => {

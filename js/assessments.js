@@ -7,7 +7,8 @@ const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
 const DIFF = ['Easy', 'Medium', 'Hard'];
 
 export async function assessments(root) {
-  const S = { subj: getSubj(), type: '', att: '', open: new Set(), draft: null };
+  const param = k => { const m = location.hash.match(new RegExp('[?&]' + k + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const S = { subj: SUBJECTS.includes(param('subj')) ? param('subj') : getSubj(), type: '', att: '', open: new Set(), draft: null };
   let nodes, list, rowsBy, types, cats;
   const load = async () => {
     nodes = await db.all('nodes'); list = (await db.all('assessments')).filter(a => !a.removedAt); rowsBy = new Map();
@@ -92,8 +93,9 @@ export async function assessments(root) {
     const shown = list.filter(a => a.subject === S.subj && (!S.type || a.typeId === S.type) && (!S.att || a.attemptKind === S.att))
       .sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')) || y.createdAt.localeCompare(x.createdAt));
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); S.draft = null; draw(); } }, id))),
-      h('h1', {}, 'Assessments: ' + S.subj),
-      h('div', { class: 'tool' }, h('button', { onclick: () => { S.draft = blank(); draw(); } }, '+ Log assessment'), typeSel, attSel, h('span', { class: 'mut' }, `${shown.length} shown`)));
+      h('h1', {}, 'Assessment history: ' + S.subj),
+      h('p', { class: 'mut' }, 'Review past results, mistakes, and corrective actions.'),
+      h('div', { class: 'tool' }, h('button', { onclick: () => { S.draft = blank(); draw(); } }, '+ Add assessment result'), typeSel, attSel, h('span', { class: 'mut' }, `${shown.length} shown`)));
     if (S.draft) root.append(form());
     if (!shown.length) { root.append(h('p', { class: 'mut' }, 'No assessments logged for this subject yet.')); return; }
     const tbl = h('table', {}, h('tr', {}, ['', 'Date', 'Name', 'Type', 'Attempt', 'Score', 'Accuracy', 'Unanswered', 'Minutes', 'Difficulty', 'Expected → actual', ''].map(x => h('th', {}, x))));
@@ -110,5 +112,10 @@ export async function assessments(root) {
     }
     root.append(tbl, h('div', { class: 'mut', style: 'margin-top:6px' }, '* includes percent-only rows that are not part of the weighted score. Aggregate trends arrive with the analytics package.'));
   };
-  await load(); draw();
+  await load();
+  if (param('new') === '1') {
+    S.draft = blank(); const gid = param('gid');
+    if (gid && groupsOf().some(g => g.id === gid)) S.draft.rows.push({ groupId: gid, mode: 'count', correct: '', total: '', unanswered: '', pct: '' });
+  }
+  draw();
 }

@@ -1,6 +1,6 @@
 // Pure planning logic (no DOM or IndexedDB). Package 9.
 import { tosFactor } from './sprint2.js';
-export const STUDY_ACTIVITIES = ['Notes / lecture', 'Practice questions', 'Review', 'Assessment', 'Other'];
+export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
 // hours[getDay()]: index 0 = Sunday. Defaults are placeholders inside your stated 2-4 hours on weekdays; weekends are editable.
 export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3 };
 const DAY = 864e5;
