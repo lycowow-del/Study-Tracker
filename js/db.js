@@ -1,8 +1,7 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN } from './planner.js';
-import { syllabusNodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
-import { normBlocks } from './sprint2.js';
+import { seedNodes, syllabusNodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 const NAME = 'cpale-tracker', VERSION = 5;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
@@ -46,8 +45,6 @@ export const putMany = (n, arr) => new Promise((res, rej) => {
 export const analyticsCfg = async () => ({ ...DEFAULT_ANALYTICS, ...((await get('settings', 'analytics')) || {}) });
 export const planCfg = async () => ({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
 export const screenCfg = async () => ({ ...DEFAULT_SCREEN, ...((await get('settings', 'screening')) || {}) });
-export const blocksCfg = async () => normBlocks(((await get('settings', 'blocks')) || {}).value);
-export const goalsCfg = async () => ((await get('settings', 'goals')) || {}).value || {};
 export const assessTypes = async () => (((await get('settings', 'assessTypes')) || { value: DEFAULT_TYPES }).value).map(normTool);
 export const errCats = async () => ((await get('settings', 'errCats')) || { value: DEFAULT_ERRCATS }).value;
 const twoStores = (fn) => new Promise((res, rej) => {
@@ -66,8 +63,8 @@ export async function purgeAssessment(id) {
 // One-time, idempotent seed of FAR + subjects + flags (deterministic ids; never touches progress).
 export async function seed() {
   if (!(await get('meta', 'seeded2'))) {
-    // FAR is seeded from the official CPALE syllabus (data/syllabi.json) only; the legacy
-    // 139-file materials index (data/far-index.json) is no longer used.
+    const items = await (await fetch('data/far-index.json')).json();
+    await putMany('nodes', seedNodes(items, 'FAR'));
     await putMany('subjects', SUBJECTS.map((id, i) => ({ id, name: id, targetDate: '', order: i })));
     await putMany('flags', DEFAULT_FLAGS);
     await put('meta', { key: 'seeded2', value: new Date().toISOString() });

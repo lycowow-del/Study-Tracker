@@ -2,8 +2,7 @@ import { h, toast, report, hint } from './ui.js';
 import { classifyLink, copyText } from './links.js';
 import { nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from './syllabus-edit.js';
 import * as db from './db.js';
-import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO } from './model.js';
-import { activeBlock, daysTo, validateBlocks, tosLabel } from './sprint2.js';
+import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft } from './model.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
 import { pwaPanel } from './pwa.js';
 const STATUSES = ['Core', 'Optional', 'Visitor', 'Gap', 'Reserved'];
@@ -25,111 +24,12 @@ export async function syllabus(root) {
   if (SUBJECTS.includes(wantSubj)) curSubj = wantSubj;
   // A focus id arrives from the Command Center "Open" links: show that subtopic, scrolled to and highlighted.
   const S = { subj: curSubj, filter: 'all', flag: '', reserved: !!wantFocus, open: new Set(), edit: '', add: null, hl: wantFocus };
-  let nodes, rec, subs, flags, blocks;
+  let nodes, rec, subs, flags;
   const load = async () => {
     nodes = await db.all('nodes'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
-    blocks = await db.blocksCfg();
     rec = Object.fromEntries((await db.all('progress')).map(r => [r.id, r]));
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
-  // E4: re-import a subject from a pasted spreadsheet. Matching is by code, so ticks, links and
-  // comments stay on the items they belong to even when titles or order change.
-  function parseSheet(text) {
-    const lines = text.trim().split(/\r?\n/).filter(l => l.trim());
-    if (!lines.length) return [];
-    const delim = lines[0].includes('\t') ? '\t' : ',';
-    const rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, '')));
-    if (/chapter|code|topic|subtopic|title/i.test((rows[0][0] || '') + ' ' + (rows[0][1] || '') + ' ' + (rows[0][2] || ''))) rows.shift();
-    const chapters = new Map();
-    for (const r of rows) {
-      const chCode = r[0] || '', chTitle = r[1] || chCode;
-      const subCode = r[2] || '', subTitle = r[3] || (subCode ? '' : 'Notes');
-      const tos = r[4] === '' || r[4] == null ? null : Number(r[4]);
-      if (!chapters.has(chCode)) chapters.set(chCode, { code: chCode, title: chTitle, tos: null, subs: [] });
-      const ch = chapters.get(chCode);
-      if (chTitle) ch.title = chTitle;
-      if (tos != null && !Number.isNaN(tos)) { if (ch.subs.length === 0 && !subCode && !subTitle) ch.tos = tos; }
-      const subTos = r[5] === '' || r[5] == null ? (tos != null && !Number.isNaN(tos) ? tos : null) : Number(r[5]);
-      if (subCode || subTitle) ch.subs.push({ code: subCode, title: subTitle || 'Notes', tos: subTos != null && !Number.isNaN(subTos) ? subTos : null });
-    }
-    for (const ch of chapters.values()) { if (!ch.subs.length) ch.subs.push({ code: '', title: 'Notes', tos: ch.tos }); }
-    // chapter tos = sum of its subs when the sheet did not give a chapter-level weight
-    for (const ch of chapters.values()) { if (ch.tos == null) { const s = ch.subs.reduce((a, r) => a + (r.tos || 0), 0); if (s > 0) ch.tos = s; } }
-    return [...chapters.values()];
-  }
-  function importPanel(subj) {
-    const box = h('details', { class: 'panel', style: 'margin-top:10px' });
-    const ta = h('textarea', { rows: 8, style: 'width:100%;font:12px/1.4 monospace', placeholder: 'Paste the sheet here (tab-separated or comma-separated). Columns: chapter code, chapter title, subtopic code, subtopic title, TOS (optional), subtopic TOS (optional). A header row is skipped automatically.' });
-    const subjSel = h('select', {}, SUBJECTS.map(s => h('option', { value: s, selected: s === subj }, s)));
-    const preview = h('div', { class: 'mut' }, 'Nothing parsed yet.');
-    let parsed = null;
-    const doParse = () => {
-      parsed = parseSheet(ta.value);
-      const nodes = S.nodes || []; // not loaded here; re-fetch
-      db.all('nodes').then(all => {
-        const cur = all.filter(n => n.subject === subjSel.value && !n.removedAt);
-        const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
-        const byG = new Map(groups.map(g => [g.code, g]));
-        const addedG = parsed.filter(c => !byG.has(c.code));
-        const removedG = groups.filter(g => !parsed.some(c => c.code === g.code));
-        const renamedG = parsed.filter(c => byG.has(c.code) && byG.get(c.code).name !== c.title);
-        let addedF = 0, removedF = 0, renamedF = 0, tosF = 0;
-        for (const ch of parsed) {
-          const g = byG.get(ch.code); if (!g) continue;
-          const curF = files.filter(f => f.parent === g.id), byF = new Map(curF.map(f => [f.code, f]));
-          for (const r of ch.subs) { const f = byF.get(r.code); if (!f) addedF++; else { if (f.name !== r.title) renamedF++; if (r.tos != null && f.tos !== r.tos) tosF++; } }
-          for (const f of curF) if (!ch.subs.some(r => r.code === f.code)) removedF++;
-        }
-        const lines = [];
-        if (addedG.length) lines.push(`New chapters: ${addedG.map(c => c.code).join(', ')}`);
-        if (removedG.length) lines.push(`Removed chapters: ${removedG.map(g => g.code).join(', ')}`);
-        if (renamedG.length) lines.push(`Renamed chapters: ${renamedG.map(c => `${c.code} (${byG.get(c.code).name} -> ${c.title})`).join('; ')}`);
-        lines.push(`Subtopics: ${addedF} added, ${removedF} removed, ${renamedF} renamed, ${tosF} weight change(s).`);
-        lines.push(`Parsed ${parsed.length} chapter(s), ${parsed.reduce((a, c) => a + c.subs.length, 0)} trackable row(s).`);
-        preview.replaceChildren(...lines.map(l => h('div', {}, l)));
-      });
-    };
-    const doApply = async () => {
-      if (!parsed || !parsed.length) { toast('Parse a sheet first.', 'err'); return; }
-      const subject = subjSel.value;
-      if (!confirm(`Apply this import to ${subject}? Removed items are hidden, not deleted, and ticks are kept on matched codes.`)) return;
-      const all = await db.all('nodes');
-      const topic = all.find(n => n.kind === 'topic' && n.subject === subject) || { id: `t:${subject}:tos`, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null };
-      const now = new Date().toISOString();
-      await db.put('nodes', { ...topic, updatedAt: now });
-      const cur = all.filter(n => n.subject === subject && !n.removedAt);
-      const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
-      const byG = new Map(groups.map(g => [g.code, g]));
-      const usedG = new Set(), usedF = new Set();
-      let go = groups.length;
-      for (const ch of parsed) {
-        let g = byG.get(ch.code);
-        if (!g) { const gid = `g:${subject}:tos|${ch.code}`; g = { id: gid, subject, kind: 'group', parent: topic.id, code: ch.code, name: ch.title, tos: ch.tos, order: go++, status: '', tags: '', note: '', removedAt: null, createdAt: now, updatedAt: now }; }
-        else { g = { ...g, name: ch.title, tos: ch.tos != null ? ch.tos : g.tos, removedAt: null, updatedAt: now }; }
-        await db.put('nodes', g); usedG.add(g.id);
-        const curF = files.filter(f => f.parent === g.id), byF = new Map(curF.map(f => [f.code, f]));
-        let fo = curF.length;
-        for (const r of ch.subs) {
-          let f = byF.get(r.code);
-          if (!f) { const fid = `n:${subject}:tos:${ch.code}:${r.code || '_'}`; f = { id: fid, subject, kind: 'file', parent: g.id, code: r.code || '', name: r.title, tos: r.tos, order: fo++, status: 'Core', tags: '', note: '', removedAt: null, createdAt: now, updatedAt: now }; }
-          else { f = { ...f, name: r.title, tos: r.tos != null ? r.tos : f.tos, removedAt: null, updatedAt: now }; }
-          await db.put('nodes', f); usedF.add(f.id);
-        }
-        for (const f of curF) if (!usedF.has(f.id)) await db.put('nodes', { ...f, removedAt: now, updatedAt: now });
-        usedF.clear();
-      }
-      for (const g of groups) if (!usedG.has(g.id)) await db.put('nodes', { ...g, removedAt: now, updatedAt: now });
-      toast('Import applied.');
-      await load(); draw();
-    };
-    box.append(h('summary', {}, 'Re-import from a spreadsheet (E4)'),
-      h('div', { style: 'margin-top:8px' }, 'Subject: ', subjSel, ' ', h('button', { onclick: doParse }, 'Preview'), ' ', h('button', { onclick: doApply }, 'Apply')),
-      ta, preview);
-    subjSel.addEventListener('change', doParse);
-    ta.addEventListener('input', () => { /* parse on demand */ });
-    return box;
-  }
-  root.append(importPanel(S.subj));
   const base = id => rec[id] || { id, done: false, link: '', comment: '', flags: [] };
   const saveRec = (id, patch) => run(() => db.put('progress', { ...base(id), ...patch, updatedAt: new Date().toISOString() }), 'save progress');
   const saveQuiet = (id, patch) => { rec[id] = { ...base(id), ...patch, updatedAt: new Date().toISOString() }; return db.put('progress', rec[id]).catch(e => report(e, 'save comment')); };
@@ -197,14 +97,6 @@ export async function syllabus(root) {
     } else if (c.kind) wrap.append(h('span', { class: 'warnb', title: c.msg }, '⚠'));
     return wrap;
   };
-  // E7: 1-10 confidence on every subtopic. It lives on the progress record, never in a score.
-  const selfPick = n => {
-    const s = h('select', { class: 'self', 'aria-label': 'Confidence 1-10: ' + nodeTitle(n), title: 'Confidence (not a score): how sure you are you would answer this correctly. It breaks ties and flags over- or under-confidence.' },
-      [['', '\u2013'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => [String(v), String(v)])]
-        .map(([v, l]) => h('option', { value: v, selected: String((rec[n.id] || {}).self ?? '') === v }, l)));
-    s.addEventListener('change', () => saveRec(n.id, { self: s.value === '' ? null : Number(s.value) }));
-    return s;
-  };
   const row = n => {
     const r = rec[n.id] || {}, fl = (r.flags || []).map(id => flags.find(f => f.id === id)).filter(Boolean);
     const cb = h('input', { type: 'checkbox', 'aria-label': 'Notes made: ' + nodeTitle(n) }); cb.checked = done(n.id);
@@ -235,9 +127,7 @@ export async function syllabus(root) {
       : h('button', { onclick: () => { S.add = { kind: 'file', parent: n.id }; draw(); }, title: 'Add a notes file' }, '+ File');
     return h('div', { class: 'hdr ' + kind },
       h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n)),
-        kind === 'group' ? selfPick(n) : null,
-        h('span', { class: 'hc' }, `${p.done} of ${p.total}`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, tosLabel(n)) : ''),
-        (rec[n.id] && rec[n.id].self) ? h('span', { class: 'selfb', title: `Your confidence: ${rec[n.id].self}/10` }, `${rec[n.id].self}/10`) : null,
+        h('span', { class: 'hc' }, `${p.done} of ${p.total}`),
         h('span', { class: 'hb' }, extra,
           h('button', { onclick: () => move(n, sibs, -1), disabled: i <= 0, title: 'Move up' }, '↑'),
           h('button', { onclick: () => move(n, sibs, 1), disabled: i === sibs.length - 1, title: 'Move down' }, '↓'),
@@ -253,12 +143,9 @@ export async function syllabus(root) {
     const tot = progress(all, done), sub = subs.find(s => s.id === S.subj) || { id: S.subj, name: S.subj, targetDate: '' };
     const filtering = S.filter !== 'all' || S.flag;
     const vis = n => (S.reserved || n.status !== 'Reserved') && (S.filter === 'all' || (S.filter === 'done') === done(n.id)) && (!S.flag || ((rec[n.id] || {}).flags || []).includes(S.flag));
-    // E8: the four study blocks replace the per-subject target date. Nothing is written here; the
-    // settings for the blocks live in Settings. A subject with no blocks set simply shows no chip.
-    const blk = activeBlock(blocks, localISO()), toEnd = blk ? daysTo(blk.to, localISO()) : null;
-    const blkText = !blk ? 'No study blocks set' : blk.state === 'current'
-      ? `${blk.name}: ${toEnd == null ? 'no end date' : toEnd < 0 ? 'block ended' : toEnd + ' day(s) left'}`
-      : blk.state === 'upcoming' ? `${blk.name} starts in ${daysTo(blk.from, localISO())} day(s)` : `${blk.name} finished`;
+    const dl = daysLeft(sub.targetDate);
+    const dt = h('input', { type: 'date', value: sub.targetDate || '', 'aria-label': 'Target date' });
+    dt.addEventListener('change', () => run(() => db.put('subjects', { ...sub, targetDate: dt.value }), 'target date'));
     const sel = h('select', {}, [['all', 'All'], ['todo', 'Not done'], ['done', 'Done']].map(([v, l]) => h('option', { value: v, selected: v === S.filter }, l)));
     sel.addEventListener('change', () => { S.filter = sel.value; draw(); });
     const fsel = h('select', {}, h('option', { value: '' }, 'Any flag'), flags.map(f => h('option', { value: f.id, selected: f.id === S.flag }, f.name)));
@@ -268,7 +155,7 @@ export async function syllabus(root) {
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; S.open.clear(); S.edit = ''; S.add = null; draw(); } }, id))),
       h('h1', {}, 'Syllabus: ' + S.subj),
       h('div', { class: 'panel' }, h('h2', {}, `Lecture notes made: ${tot.done} of ${tot.total} (${tot.pct}%)`), bar(tot),
-        h('div', { class: 'tool' }, h('span', { class: 'blockchip' }, blkText), h('a', { class: 'btnlink', href: '#/settings' }, 'Change blocks'),
+        h('div', { class: 'tool' }, 'Target date:', dt, h('b', {}, dl == null ? 'No target date set' : dl < 0 ? 'Target date passed' : `${dl} day(s) left`),
           hint('Coverage only: it does not measure understanding. Counts Core, Visitor and Gap files; Optional and Reserved are not counted.'))),
       h('div', { class: 'tool' }, 'Show:', sel, fsel, h('label', {}, rs, ' include reserved'),
         h('button', { onclick: () => { S.add = { kind: 'topic', parent: null }; draw(); } }, '+ Add topic'),
@@ -285,7 +172,6 @@ export async function syllabus(root) {
         root.append(...(vfs.length ? vfs.map(row) : [h('div', { class: 'mut', style: 'margin-left:30px' }, 'No notes files here yet.')]));
       }
     }
-    root.append(importPanel(S.subj));
     root.scrollTop = y;
     if (S.hl) {
       const el = [...root.querySelectorAll('[data-nid]')].find(e => e.dataset.nid === S.hl);
@@ -356,40 +242,11 @@ export async function settings(root) {
   const roundRow = r => h('tr', {}, h('td', {}, `${r.subject} round: ${r.name} (${r.date})`), h('td', {}, (r.removedAt || '').slice(0, 10)),
     h('td', {}, h('button', { onclick: guard(() => db.put('rounds', { ...r, removedAt: null })) }, 'Restore'), ' ',
       h('button', { onclick: guard(async () => { if (confirm(`Permanently delete round "${r.name}" and its scores? This cannot be undone.`)) { for (const s of (await db.all('screenings')).filter(s => s.roundId === r.id)) await db.del('screenings', s.id); await db.del('rounds', r.id); } }) }, 'Delete permanently')));
-  // E8: the four study blocks. Dates start empty, so the app behaves exactly as before until set.
-  const blocks = await db.blocksCfg();
-  const goals = await db.goalsCfg();
-  const goalRow = s => {
-    const i = h('input', { type: 'number', min: 0, max: 10000, value: goals[s] || 0, style: 'width:80px' });
-    i.addEventListener('change', guard(async () => { const v = Number(i.value); if (!Number.isFinite(v) || v < 0 || v > 10000) { toast('Enter minutes from 0 to 10000.', 'err'); return; } const next = { ...goals, [s]: v }; await db.put('settings', { key: 'goals', value: next }); }));
-    return h('div', { class: 'tool' }, s, i, h('span', { class: 'mut' }, ' min/week'));
-  };
-  const goalsPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study goals (weekly minutes per subject)'),
-    ...SUBJECTS.map(goalRow),
-    h('div', { class: 'mut' }, 'Used as a reference on the Analytics study-time panel. 0 = no goal.'));
-  const blockRow = b => {
-    const nm = h('input', { type: 'text', value: b.name, 'aria-label': 'Block name', style: 'width:150px' });
-    const fr = h('input', { type: 'date', value: b.from || '', 'aria-label': b.name + ' starts' });
-    const to = h('input', { type: 'date', value: b.to || '', 'aria-label': b.name + ' ends' });
-    const save = guard(async () => {
-      const next = blocks.map(x => x.id === b.id ? { ...x, name: nm.value.trim() || x.name, from: fr.value, to: to.value } : x);
-      const v = validateBlocks(next);
-      if (!v.ok) { toast(v.msg, 'err'); return; }
-      await db.put('settings', { key: 'blocks', value: next });
-    });
-    nm.addEventListener('change', save); fr.addEventListener('change', save); to.addEventListener('change', save);
-    return h('div', { class: 'tool' }, nm, fr, h('span', { class: 'mut' }, 'to'), to);
-  };
-  const blocksPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study blocks'),
-    h('div', { class: 'mut' }, 'Four phases that replace the per-subject target dates. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one.'),
-    blocks.map(blockRow));
   root.append(h('h1', {}, 'Settings'),
     h('div', { class: 'panel' }, h('h2', {}, 'Storage'),
       h('div', {}, `App version: ${APP_VERSION}`), h('div', {}, `Database schema version: ${meta.schemaVersion ?? '?'}`),
       h('div', {}, `Persistent storage: ${persisted ? 'granted' : 'not granted (the browser may still clear data; export backups regularly)'}`),
       h('div', { class: 'tool' }, h('button', { onclick: doExport }, 'Export data to JSON'), h('span', { class: 'mut' }, 'Full backup. Restore, CSV exports and reset are under Data Management.'))),
-    blocksPanel,
-    goalsPanel,
     pwaPanel(),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Flags'), flags.map(flagRow),
       h('button', { onclick: guard(async () => { const v = ask('New flag name'); if (v) await db.put('flags', { id: 'f' + Date.now().toString(36), name: v, color: '#8b949e', order: flags.length }); }) }, '+ Add flag')),

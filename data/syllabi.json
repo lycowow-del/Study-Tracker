@@ -1,240 +1,47 @@
 {
   "format": 1,
   "source": "FOR COPY - CPALE Review Tracker [@mariahisliving].xlsx",
-  "note": "Official CPALE syllabus (2022-30 Annexes, Effective October 2022) chapter structure; subtopics and TOS weights carried over from the owner's workbook and grouped under the official chapters.",
+  "note": "Topic and subtopic codes, titles and TOS weights are copied from the owner's workbook. A chapter with subtopics is the screening group; each subtopic is one trackable row. A chapter with no subtopics gets a single 'Notes' row. Weights are kept exactly as the sheet shows them, including the sheets whose own TOTAL row does not add up.",
   "subjects": {
     "FAR": {
       "title": "FINANCIAL ACCOUNTING AND REPORTING [FAR]",
       "statedTopics": 34,
       "statedTotal": 70,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Development of Financial Reporting Framework, Standard-Setting Bodies and Regulation of the Accountancy Profession",
-          "tos": null,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "History, Development and Functions of the Standard-Setting Bodies",
-              "tos": null
-            },
-            {
-              "code": "1.2",
-              "title": "Regulation and Environment of the Accounting Profession in the Philippines",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Conceptual Framework, Accounting Process and Presentation of Financial Statements",
-          "tos": null,
-          "subs": [
-            {
-              "code": "2.1",
-              "title": "The Conceptual Framework for Financial Reporting",
-              "tos": null
-            },
-            {
-              "code": "2.2",
-              "title": "The Accounting Process",
-              "tos": null
-            },
-            {
-              "code": "2.3",
-              "title": "Presentation of the Financial Statements",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "3.0",
-          "title": "Cash and other Financial Assets",
-          "tos": 13,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 2
-            },
-            {
-              "code": "2.1",
-              "title": "Trade and Other Receivables",
-              "tos": 3
-            },
-            {
-              "code": "2.2",
-              "title": "Loans Receivables",
-              "tos": 3
-            },
-            {
-              "code": "2.3",
-              "title": "Equity Investments",
-              "tos": 2
-            },
-            {
-              "code": "2.4",
-              "title": "Debt Investments",
-              "tos": 3
-            }
-          ]
-        },
-        {
-          "code": "4.0",
-          "title": "Non-financial Assets",
-          "tos": 10,
-          "subs": [
-            {
-              "code": "3.1",
-              "title": "Inventories",
-              "tos": 2
-            },
-            {
-              "code": "3.2",
-              "title": "Biological Assets & Govt. Grant",
-              "tos": 2
-            },
-            {
-              "code": "3.3",
-              "title": "PPE",
-              "tos": 2
-            },
-            {
-              "code": "3.4",
-              "title": "Intangible Assets",
-              "tos": 2
-            },
-            {
-              "code": "3.5",
-              "title": "Investment Property",
-              "tos": 1
-            },
-            {
-              "code": "3.6",
-              "title": "NCAHFS & DO",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "5.0",
-          "title": "Financial Liabilities",
-          "tos": 6,
-          "self": true,
-          "subs": [
-            {
-              "code": "5.1",
-              "title": "Troubled debt restructuring",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "6.0",
-          "title": "Non-financial Liabilities, Provisions, and Contingencies",
-          "tos": 6,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 6
-            }
-          ]
-        },
-        {
-          "code": "7.0",
-          "title": "Shareholders' Equity",
-          "tos": 10,
-          "subs": [
-            {
-              "code": "6.1",
-              "title": "Share capital transactions",
-              "tos": null
-            },
-            {
-              "code": "6.2",
-              "title": "Retained earnings",
-              "tos": null
-            },
-            {
-              "code": "6.3",
-              "title": "BEPS, DEPS",
-              "tos": null
-            },
-            {
-              "code": "6.4",
-              "title": "Share-based payments",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "8.0", "title": "Other Topics", "tos": 13,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            },
-            {
-              "code": "9.1",
-              "title": "Lessee",
-              "tos": null
-            },
-            {
-              "code": "9.2",
-              "title": "Lessor",
-              "tos": null
-            },
-            {
-              "code": "9.3",
-              "title": "Sale-leaseback",
-              "tos": null
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            }
-          ]
-        },
-        {
-          "code": "9.0",
-          "title": "Other Reporting Frameworks",
-          "tos": 12,
-          "subs": [
-            {
-              "code": "12.1",
-              "title": "PFRS for SMEs",
-              "tos": null
-            },
-            {
-              "code": "12.2",
-              "title": "Reporting for microenterprises",
-              "tos": null
-            },
-            {
-              "code": "12.3",
-              "title": "Conceptual Framework",
-              "tos": null
-            },
-            {
-              "code": "12.4",
-              "title": "Standard Setting Bodies & Regulation of the Profession",
-              "tos": null
-            }
-          ]
-        }
+        { "code": "1", "title": "Cash & Cash Equivalents", "tos": 2 },
+        { "code": "2", "title": "Financial Assets", "tos": null, "subs": [
+          { "code": "2.1", "title": "Trade and Other Receivables", "tos": 3 },
+          { "code": "2.2", "title": "Loans Receivables", "tos": 3 },
+          { "code": "2.3", "title": "Equity Investments", "tos": 2 },
+          { "code": "2.4", "title": "Debt Investments", "tos": 3 } ] },
+        { "code": "3", "title": "Non-Financial Assets", "tos": null, "subs": [
+          { "code": "3.1", "title": "Inventories", "tos": 2 },
+          { "code": "3.2", "title": "Biological Assets & Govt. Grant", "tos": 2 },
+          { "code": "3.3", "title": "PPE", "tos": 2 },
+          { "code": "3.4", "title": "Intangible Assets", "tos": 2 },
+          { "code": "3.5", "title": "Investment Property", "tos": 1 },
+          { "code": "3.6", "title": "NCAHFS & DO", "tos": 1 } ] },
+        { "code": "4", "title": "Non-financial Liabilities, Provisions, and Contingencies", "tos": 6 },
+        { "code": "5", "title": "Financial Liabilities", "tos": 6, "self": true, "subs": [
+          { "code": "5.1", "title": "Troubled debt restructuring", "tos": null } ] },
+        { "code": "6", "title": "Shareholder's Equity", "tos": 10, "subs": [
+          { "code": "6.1", "title": "Share capital transactions", "tos": null },
+          { "code": "6.2", "title": "Retained earnings", "tos": null },
+          { "code": "6.3", "title": "BEPS, DEPS", "tos": null },
+          { "code": "6.4", "title": "Share-based payments", "tos": null } ] },
+        { "code": "7", "title": "Income Tax", "tos": 3 },
+        { "code": "8", "title": "Employee Benefits", "tos": 3 },
+        { "code": "9", "title": "Leases", "tos": 4, "subs": [
+          { "code": "9.1", "title": "Lessee", "tos": null },
+          { "code": "9.2", "title": "Lessor", "tos": null },
+          { "code": "9.3", "title": "Sale-leaseback", "tos": null } ] },
+        { "code": "10", "title": "Interim Reporting", "tos": 3 },
+        { "code": "11", "title": "Operating Segments", "tos": 3 },
+        { "code": "12", "title": "Other Reporting Frameworks", "tos": 12, "subs": [
+          { "code": "12.1", "title": "PFRS for SMEs", "tos": null },
+          { "code": "12.2", "title": "Reporting for microenterprises", "tos": null },
+          { "code": "12.3", "title": "Conceptual Framework", "tos": null },
+          { "code": "12.4", "title": "Standard Setting Bodies & Regulation of the Profession", "tos": null } ] }
       ]
     },
     "AFAR": {
@@ -242,284 +49,49 @@
       "statedTopics": 23,
       "statedTotal": 70,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Partnership Accounting",
-          "tos": 10,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "Nature, Scope, and Objectives",
-              "tos": 3
-            },
-            {
-              "code": "1.2",
-              "title": "Formation",
-              "tos": 2
-            },
-            {
-              "code": "1.3",
-              "title": "Operation & Dissolution",
-              "tos": 3
-            },
-            {
-              "code": "1.5",
-              "title": "Liquidation (Lump-sum & Installment)",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Corporate Liquidation",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 4
-            }
-          ]
-        },
-        {
-          "code": "3.0",
-          "title": "Joint Arrangements (PFRS 11)",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "4.1",
-              "title": "Joint Operations",
-              "tos": 2
-            },
-            {
-              "code": "4.2",
-              "title": "Joint Ventures",
-              "tos": 1
-            },
-            {
-              "code": "4.3",
-              "title": "Accounting for SMEs",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "4.0",
-          "title": "Revenue Recognition (PFRS 15)",
-          "tos": 10,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "Recognize revenue from customer contracts",
-              "tos": 1
-            },
-            {
-              "code": "1.2",
-              "title": "Long-Term Construction Contracts",
-              "tos": 5
-            },
-            {
-              "code": "1.3",
-              "title": "Franchise Accounting",
-              "tos": 1
-            },
-            {
-              "code": "1.4",
-              "title": "Consignment",
-              "tos": 1
-            },
-            {
-              "code": "1.5",
-              "title": "Solve for the amount to be shown in the FS",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "5.0",
-          "title": "Accounting for Home Office, Branch and Agency Transactions",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "9.1",
-              "title": "Preparing JE for the HO & BR Books",
-              "tos": 1
-            },
-            {
-              "code": "9.2",
-              "title": "Compute and reconcile reciprocal accounts",
-              "tos": 1
-            },
-            {
-              "code": "9.3",
-              "title": "Prepare individual and combined FS",
-              "tos": 1
-            },
-            {
-              "code": "9.4",
-              "title": "Agency Transactions and their impact on FS",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "6.0",
-          "title": "Business Combination (PFRS 3)",
-          "tos": 6,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 6
-            }
-          ]
-        },
-        {
-          "code": "7.0",
-          "title": "Separate Financial Statements (PAS 27)",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 4
-            }
-          ]
-        },
-        {
-          "code": "8.0",
-          "title": "Consolidated Financial Statements (PFRS 10)",
-          "tos": 5,
-          "subs": [
-            {
-              "code": "12.1",
-              "title": "Intercompany Sales",
-              "tos": 2
-            },
-            {
-              "code": "12.2",
-              "title": "Subsequent to Date of Acquisition",
-              "tos": 3
-            }
-          ]
-        },
-        {
-          "code": "9.0",
-          "title": "Derivatives and Hedging Accounting (PFRS 9)",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 4
-            }
-          ]
-        },
-        {
-          "code": "10.0",
-          "title": "Translation of Foreign Currency Financial Statements (PAS 21/29)",
-          "tos": 3,
-          "subs": [
-            {
-              "code": "14.1",
-              "title": "Current Rate Method",
-              "tos": 1
-            },
-            {
-              "code": "14.2",
-              "title": "FS Translation",
-              "tos": 1
-            },
-            {
-              "code": "14.3",
-              "title": "Hyperinflationary Economies",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "11.0",
-          "title": "Not-for-Profit Organizations",
-          "tos": 2,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "12.0",
-          "title": "Government Accounting - General Fund",
-          "tos": 2,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "13.0",
-          "title": "Cost Accounting",
-          "tos": 10,
-          "subs": [
-            {
-              "code": "15.1",
-              "title": "Costing Systems",
-              "tos": 1
-            },
-            {
-              "code": "15.2",
-              "title": "Job Order Costing",
-              "tos": 2
-            },
-            {
-              "code": "15.3",
-              "title": "Process Costing",
-              "tos": 2
-            },
-            {
-              "code": "15.4",
-              "title": "Backflush/JIT",
-              "tos": 1
-            },
-            {
-              "code": "15.5",
-              "title": "Activity Based Costing",
-              "tos": 1
-            },
-            {
-              "code": "15.6",
-              "title": "Joint and By Products",
-              "tos": 2
-            },
-            {
-              "code": "15.7",
-              "title": "Service Cost Allocation",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "14.0",
-          "title": "Other Special Topics",
-          "tos": 2,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 1
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 1
-            }
-          ]
-        }
+        { "code": "1", "title": "Partnership", "tos": 10, "subs": [
+          { "code": "1.1", "title": "Nature, Scope, and Objectives", "tos": 3 },
+          { "code": "1.2", "title": "Formation", "tos": 2 },
+          { "code": "1.3", "title": "Operation & Dissolution", "tos": 3 },
+          { "code": "1.5", "title": "Liquidation (Lump-sum & Installment)", "tos": 2 } ] },
+        { "code": "2", "title": "Corporate Liquidation", "tos": 4 },
+        { "code": "3", "title": "Revenue Recognition", "tos": 10, "subs": [
+          { "code": "1.1", "title": "Recognize revenue from customer contracts", "tos": 1 },
+          { "code": "1.2", "title": "Long-Term Construction Contracts", "tos": 5 },
+          { "code": "1.3", "title": "Franchise Accounting", "tos": 1 },
+          { "code": "1.4", "title": "Consignment", "tos": 1 },
+          { "code": "1.5", "title": "Solve for the amount to be shown in the FS", "tos": 2 } ] },
+        { "code": "4", "title": "Joint Arrangements (IFRS 11)", "tos": 4, "subs": [
+          { "code": "4.1", "title": "Joint Operations", "tos": 2 },
+          { "code": "4.2", "title": "Joint Ventures", "tos": 1 },
+          { "code": "4.3", "title": "Accounting for SMEs", "tos": 1 } ] },
+        { "code": "5", "title": "Not-for-Profit Organizations", "tos": 2 },
+        { "code": "6", "title": "Government Accounting - General Fund", "tos": 2 },
+        { "code": "7", "title": "Insurance Contracts (IFRS 17)", "tos": 1 },
+        { "code": "8", "title": "Service Concession Arrangements (IFRIC 12)", "tos": 1 },
+        { "code": "9", "title": "Home Office, Branch and Agency Trans.", "tos": 4, "subs": [
+          { "code": "9.1", "title": "Preparing JE for the HO & BR Books", "tos": 1 },
+          { "code": "9.2", "title": "Compute and reconcile reciprocal accounts", "tos": 1 },
+          { "code": "9.3", "title": "Prepare individual and combined FS", "tos": 1 },
+          { "code": "9.4", "title": "Agency Transactions and their impact on FS", "tos": 1 } ] },
+        { "code": "10", "title": "Business Combination (IFRS 3)", "tos": 6 },
+        { "code": "11", "title": "Separate Financial Statements (IAS 27)", "tos": 4 },
+        { "code": "12", "title": "Consolidated Financial Statements (IFRS 10)", "tos": 5, "subs": [
+          { "code": "12.1", "title": "Intercompany Sales", "tos": 2 },
+          { "code": "12.2", "title": "Subsequent to Date of Acquisition", "tos": 3 } ] },
+        { "code": "13", "title": "Derivatives & Hedging Accounting (IFRS 9)", "tos": 4 },
+        { "code": "14", "title": "Translation of Foreign Currency FS (IAS 21/29)", "tos": 3, "subs": [
+          { "code": "14.1", "title": "Current Rate Method", "tos": 1 },
+          { "code": "14.2", "title": "FS Translation", "tos": 1 },
+          { "code": "14.3", "title": "Hyperinflationary Economies", "tos": 1 } ] },
+        { "code": "15", "title": "Cost Accounting", "tos": 10, "subs": [
+          { "code": "15.1", "title": "Costing Systems", "tos": 1 },
+          { "code": "15.2", "title": "Job Order Costing", "tos": 2 },
+          { "code": "15.3", "title": "Process Costing", "tos": 2 },
+          { "code": "15.4", "title": "Backflush/JIT", "tos": 1 },
+          { "code": "15.5", "title": "Activity Based Costing", "tos": 1 },
+          { "code": "15.6", "title": "Joint and By Products", "tos": 2 },
+          { "code": "15.7", "title": "Service Cost Allocation", "tos": 1 } ] }
       ]
     },
     "RFBT": {
@@ -527,305 +99,45 @@
       "statedTopics": 37,
       "statedTotal": 98,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Law on Business Transactions",
-          "tos": 27,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "Obligations",
-              "tos": 6
-            },
-            {
-              "code": "1.2",
-              "title": "Contracts",
-              "tos": 6
-            },
-            {
-              "code": "2.1",
-              "title": "Law on Sales",
-              "tos": 3
-            },
-            {
-              "code": "2.2",
-              "title": "Credit Transactions (Pledge & Mortgage)",
-              "tos": 3
-            },
-            {
-              "code": "2.3",
-              "title": "Recto Law",
-              "tos": null
-            },
-            {
-              "code": "2.4",
-              "title": "Maceda Law",
-              "tos": null
-            },
-            {
-              "code": "2.5",
-              "title": "Consumer Protection Act",
-              "tos": 2
-            },
-            {
-              "code": "2.6",
-              "title": "Lemon Law",
-              "tos": null
-            },
-            {
-              "code": "2.7",
-              "title": "Price Tag Act",
-              "tos": null
-            },
-            {
-              "code": "2.8",
-              "title": "Price Act",
-              "tos": null
-            },
-            {
-              "code": "6.1",
-              "title": "Financial Rehabilitation & Insolvency Act",
-              "tos": 5
-            },
-            {
-              "code": "6.2",
-              "title": "Foreign Investment Act",
-              "tos": null
-            },
-            {
-              "code": "6.3",
-              "title": "Revised Code on Corporate Governance",
-              "tos": null
-            },
-            {
-              "code": "6.4",
-              "title": "Philippine Competition Act",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Bouncing Checks",
-          "tos": null,
-          "subs": [
-            {
-              "code": "2.1",
-              "title": "Requisites to be Liable under BP 22",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "3.0",
-          "title": "Consumer Protection",
-          "tos": null,
-          "subs": [
-            {
-              "code": "3.1",
-              "title": "Consumer Product Quality and Safety",
-              "tos": null
-            },
-            {
-              "code": "3.2",
-              "title": "Deceptive Sales Acts and Practices",
-              "tos": null
-            },
-            {
-              "code": "3.3",
-              "title": "Product Service and Warranty",
-              "tos": null
-            },
-            {
-              "code": "3.4",
-              "title": "Labelling and Packaging",
-              "tos": null
-            },
-            {
-              "code": "3.5",
-              "title": "Consumer Rights",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "4.0",
-          "title": "Financial Rehabilitation and Insolvency",
-          "tos": null,
-          "subs": [
-            {
-              "code": "4.1",
-              "title": "Definition of Terms",
-              "tos": null
-            },
-            {
-              "code": "4.2",
-              "title": "Suspension of Payments",
-              "tos": null
-            },
-            {
-              "code": "4.3",
-              "title": "Rehabilitation",
-              "tos": null
-            },
-            {
-              "code": "4.4",
-              "title": "Liquidation",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "5.0",
-          "title": "Philippine Competition Act",
-          "tos": null,
-          "subs": [
-            {
-              "code": "5.1",
-              "title": "Definition and Scope of Application",
-              "tos": null
-            },
-            {
-              "code": "5.2",
-              "title": "Prohibited Acts",
-              "tos": null
-            },
-            {
-              "code": "5.3",
-              "title": "Covered Transactions",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "6.0",
-          "title": "Government Procurement Law",
-          "tos": null,
-          "subs": [
-            {
-              "code": "6.1",
-              "title": "General Principles",
-              "tos": null
-            },
-            {
-              "code": "6.2",
-              "title": "Scope and Application",
-              "tos": null
-            },
-            {
-              "code": "6.3",
-              "title": "Definition of Terms",
-              "tos": null
-            },
-            {
-              "code": "6.4",
-              "title": "Procurement Procedures",
-              "tos": null
-            },
-            {
-              "code": "6.5",
-              "title": "Disclosure of Relations",
-              "tos": null
-            },
-            {
-              "code": "6.6",
-              "title": "Alternative Methods of Procurement",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "7.0",
-          "title": "Law on Business Organizations",
-          "tos": 73,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 6
-            },
-            {
-              "code": "4.1",
-              "title": "Revised Corporation Code",
-              "tos": 30
-            },
-            {
-              "code": "4.2",
-              "title": "Securities Regulation Code",
-              "tos": null
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 5
-            },
-            {
-              "code": "7.1",
-              "title": "PDIC Law",
-              "tos": 2
-            },
-            {
-              "code": "7.2",
-              "title": "Bank Secrecy Laws",
-              "tos": 2
-            },
-            {
-              "code": "7.3",
-              "title": "AMLA",
-              "tos": 6
-            },
-            {
-              "code": "7.4",
-              "title": "Truth in Lending Act",
-              "tos": 2
-            },
-            {
-              "code": "7.5",
-              "title": "Bouncing Check Law",
-              "tos": 2
-            },
-            {
-              "code": "8.1",
-              "title": "Insurance Code",
-              "tos": 3
-            },
-            {
-              "code": "8.2",
-              "title": "Intellectual Property Code",
-              "tos": 2
-            },
-            {
-              "code": "9.1",
-              "title": "Data Privacy Act",
-              "tos": 3
-            },
-            {
-              "code": "9.2",
-              "title": "Electronic Commerce Act",
-              "tos": 2
-            },
-            {
-              "code": "9.3",
-              "title": "Ease of Doing Business Act",
-              "tos": 2
-            },
-            {
-              "code": "9.4",
-              "title": "Government Procurement Law",
-              "tos": 2
-            },
-            {
-              "code": "10.1",
-              "title": "Labor Law",
-              "tos": 2
-            },
-            {
-              "code": "10.2",
-              "title": "SSS Law",
-              "tos": 2
-            }
-          ]
-        }
+        { "code": "1", "title": "Law on Obligations & Contracts", "tos": null, "subs": [
+          { "code": "1.1", "title": "Obligations", "tos": 6 },
+          { "code": "1.2", "title": "Contracts", "tos": 6 } ] },
+        { "code": "2", "title": "Law on Sales", "tos": null, "subs": [
+          { "code": "2.1", "title": "Law on Sales", "tos": 3 },
+          { "code": "2.2", "title": "Credit Transactions (Pledge & Mortgage)", "tos": 3 },
+          { "code": "2.3", "title": "Recto Law", "tos": null },
+          { "code": "2.4", "title": "Maceda Law", "tos": null },
+          { "code": "2.5", "title": "Consumer Protection Act", "tos": 2 },
+          { "code": "2.6", "title": "Lemon Law", "tos": null },
+          { "code": "2.7", "title": "Price Tag Act", "tos": null },
+          { "code": "2.8", "title": "Price Act", "tos": null } ] },
+        { "code": "3", "title": "Law on Partnership", "tos": 6 },
+        { "code": "4", "title": "Corporations and Securities Regulation", "tos": null, "subs": [
+          { "code": "4.1", "title": "Revised Corporation Code", "tos": 30 },
+          { "code": "4.2", "title": "Securities Regulation Code", "tos": null } ] },
+        { "code": "5", "title": "Philippine Cooperative Code", "tos": 5 },
+        { "code": "6", "title": "Other Business Governance Laws", "tos": null, "subs": [
+          { "code": "6.1", "title": "Financial Rehabilitation & Insolvency Act", "tos": 5 },
+          { "code": "6.2", "title": "Foreign Investment Act", "tos": null },
+          { "code": "6.3", "title": "Revised Code on Corporate Governance", "tos": null },
+          { "code": "6.4", "title": "Philippine Competition Act", "tos": 2 } ] },
+        { "code": "7", "title": "Banking Laws", "tos": null, "subs": [
+          { "code": "7.1", "title": "PDIC Law", "tos": 2 },
+          { "code": "7.2", "title": "Bank Secrecy Laws", "tos": 2 },
+          { "code": "7.3", "title": "AMLA", "tos": 6 },
+          { "code": "7.4", "title": "Truth in Lending Act", "tos": 2 },
+          { "code": "7.5", "title": "Bouncing Check Law", "tos": 2 } ] },
+        { "code": "8", "title": "Insurance Code & Intellectual Property Code", "tos": null, "subs": [
+          { "code": "8.1", "title": "Insurance Code", "tos": 3 },
+          { "code": "8.2", "title": "Intellectual Property Code", "tos": 2 } ] },
+        { "code": "9", "title": "Other Business Related Laws", "tos": null, "subs": [
+          { "code": "9.1", "title": "Data Privacy Act", "tos": 3 },
+          { "code": "9.2", "title": "Electronic Commerce Act", "tos": 2 },
+          { "code": "9.3", "title": "Ease of Doing Business Act", "tos": 2 },
+          { "code": "9.4", "title": "Government Procurement Law", "tos": 2 } ] },
+        { "code": "10", "title": "SSS Law & Labor Law", "tos": null, "subs": [
+          { "code": "10.1", "title": "Labor Law", "tos": 2 },
+          { "code": "10.2", "title": "SSS Law", "tos": 2 } ] }
       ]
     },
     "TAX": {
@@ -833,175 +145,31 @@
       "statedTopics": 25,
       "statedTotal": 70,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Principles of Taxation",
-          "tos": 8,
-          "self": true,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "Tax Remedies [8Q]",
-              "tos": 8
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Tax Remedies",
-          "tos": null,
-          "subs": [
-            {
-              "code": "2.1",
-              "title": "Tax Remedies of the Government",
-              "tos": null
-            },
-            {
-              "code": "2.2",
-              "title": "Remedies of the Taxpayer",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "3.0",
-          "title": "Income Taxation",
-          "tos": 14,
-          "subs": [
-            {
-              "code": "2.1",
-              "title": "Individuals",
-              "tos": null
-            },
-            {
-              "code": "2.2",
-              "title": "Fringe Benefit Tax",
-              "tos": null
-            },
-            {
-              "code": "2.3",
-              "title": "Corporations",
-              "tos": null
-            },
-            {
-              "code": "2.4",
-              "title": "Deductions",
-              "tos": null
-            },
-            {
-              "code": "2.5",
-              "title": "Other Taxpayers",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "4.0",
-          "title": "Transfer Taxes",
-          "tos": 12,
-          "subs": [
-            {
-              "code": "3.1",
-              "title": "Estate Tax",
-              "tos": null
-            },
-            {
-              "code": "3.2",
-              "title": "Donor's Tax",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "5.0",
-          "title": "Business Taxes",
-          "tos": 12,
-          "subs": [
-            {
-              "code": "4.1",
-              "title": "Value-Added Tax",
-              "tos": null
-            },
-            {
-              "code": "4.2",
-              "title": "Percentage Tax",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "6.0",
-          "title": "Documentary Stamp Tax",
-          "tos": 2,
-          "subs": [
-            {
-              "code": "6.1",
-              "title": "Nature and Characteristics",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "7.0",
-          "title": "Excise Tax",
-          "tos": 2,
-          "subs": [
-            {
-              "code": "7.1",
-              "title": "Nature and Characteristics",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "8.0",
-          "title": "Taxation Under the Local Government Code",
-          "tos": 4,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 4
-            }
-          ]
-        },
-        {
-          "code": "9.0",
-          "title": "Preferential Taxation",
-          "tos": 8,
-          "subs": [
-            {
-              "code": "7.1",
-              "title": "Board of Investments",
-              "tos": null
-            },
-            {
-              "code": "7.2",
-              "title": "Philippine Economic Zone Authority",
-              "tos": null
-            },
-            {
-              "code": "7.3",
-              "title": "CREATE Amendments",
-              "tos": null
-            },
-            {
-              "code": "7.4",
-              "title": "Senior Citizens/PWDs",
-              "tos": null
-            },
-            {
-              "code": "7.5",
-              "title": "Barangay Micro-Business Enterprise",
-              "tos": null
-            },
-            {
-              "code": "7.6",
-              "title": "Double Taxation Agreements",
-              "tos": null
-            }
-          ]
-        }
+        { "code": "1", "title": "General Principles of Taxation", "tos": 8, "self": true, "subs": [
+          { "code": "1.1", "title": "Tax Remedies [8Q]", "tos": 8 } ] },
+        { "code": "2", "title": "Income Tax", "tos": 14, "subs": [
+          { "code": "2.1", "title": "Individuals", "tos": null },
+          { "code": "2.2", "title": "Fringe Benefit Tax", "tos": null },
+          { "code": "2.3", "title": "Corporations", "tos": null },
+          { "code": "2.4", "title": "Deductions", "tos": null },
+          { "code": "2.5", "title": "Other Taxpayers", "tos": null } ] },
+        { "code": "3", "title": "Transfer Taxes", "tos": 12, "subs": [
+          { "code": "3.1", "title": "Estate Tax", "tos": null },
+          { "code": "3.2", "title": "Donor's Tax", "tos": null } ] },
+        { "code": "4", "title": "Business Tax", "tos": 12, "subs": [
+          { "code": "4.1", "title": "Value-Added Tax", "tos": null },
+          { "code": "4.2", "title": "Percentage Tax", "tos": null } ] },
+        { "code": "5", "title": "Final Taxes", "tos": null, "subs": [
+          { "code": "5.2", "title": "Excise Tax", "tos": 2 },
+          { "code": "5.3", "title": "Documentary Stamp Tax", "tos": 2 } ] },
+        { "code": "6", "title": "Local Taxation / Local Govt. Code", "tos": 4 },
+        { "code": "7", "title": "Tax Incentives / Preferential Taxation", "tos": 8, "subs": [
+          { "code": "7.1", "title": "Board of Investments", "tos": null },
+          { "code": "7.2", "title": "Philippine Economic Zone Authority", "tos": null },
+          { "code": "7.3", "title": "CREATE Amendments", "tos": null },
+          { "code": "7.4", "title": "Senior Citizens/PWDs", "tos": null },
+          { "code": "7.5", "title": "Barangay Micro-Business Enterprise", "tos": null },
+          { "code": "7.6", "title": "Double Taxation Agreements", "tos": null } ] }
       ]
     },
     "AUD": {
@@ -1009,176 +177,41 @@
       "statedTopics": 35,
       "statedTotal": 70,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Theory on Auditing and Attestation Services",
-          "tos": 33,
-          "self": true,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 4
-            },
-            {
-              "code": "2.1",
-              "title": "Legal framework: RA 9298 and its IRR",
-              "tos": null
-            },
-            {
-              "code": "2.2",
-              "title": "Ethical framework: 2018 Revised Code of Ethics for Prof. Accountants in the PH",
-              "tos": null
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 10
-            },
-            {
-              "code": "4.1",
-              "title": "Pre-engagement Activities",
-              "tos": null
-            },
-            {
-              "code": "4.2",
-              "title": "Audit Planning",
-              "tos": null
-            },
-            {
-              "code": "4.3",
-              "title": "Supervision and Monitoring",
-              "tos": null
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 2
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 5
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": null
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Auditing Practice",
-          "tos": 37,
-          "subs": [
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 5
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 3
-            },
-            {
-              "code": "12.1",
-              "title": "Tests of Transaction Cycles",
-              "tos": null
-            },
-            {
-              "code": "12.2",
-              "title": "Tests of Control - Inventory & PPE",
-              "tos": null
-            },
-            {
-              "code": "12.3",
-              "title": "Tests of Control - Purchases & Cash Disbursements",
-              "tos": null
-            },
-            {
-              "code": "12.4",
-              "title": "Tests of Control - Revenue",
-              "tos": null
-            },
-            {
-              "code": "12.5",
-              "title": "TOCs & Substantive Tests - Conversion Cycle",
-              "tos": null
-            },
-            {
-              "code": "12.6",
-              "title": "Substantive Testing - Conversion Cycle",
-              "tos": null
-            },
-            {
-              "code": "12.7",
-              "title": "Substantive Testing - Expenditure",
-              "tos": null
-            },
-            {
-              "code": "12.8",
-              "title": "Substantive Testing - Financing Cycle",
-              "tos": null
-            },
-            {
-              "code": "12.9",
-              "title": "Substantive Testing - Revenue Cycle",
-              "tos": null
-            },
-            {
-              "code": "13.1",
-              "title": "Audit of Cash & Cash Equivalents",
-              "tos": null
-            },
-            {
-              "code": "13.2",
-              "title": "Audit of Sales & Receivables",
-              "tos": null
-            },
-            {
-              "code": "13.3",
-              "title": "Audit of Inventories and COGS",
-              "tos": null
-            },
-            {
-              "code": "13.4",
-              "title": "Audit of PPE",
-              "tos": null
-            },
-            {
-              "code": "13.5",
-              "title": "Audit of Investments",
-              "tos": null
-            },
-            {
-              "code": "13.6",
-              "title": "Audit of Liabilities",
-              "tos": null
-            },
-            {
-              "code": "13.7",
-              "title": "Audit of Shareholder's Equity",
-              "tos": null
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 10
-            },
-            {
-              "code": "",
-              "title": "Notes",
-              "tos": 5
-            }
-          ]
-        }
+        { "code": "1", "title": "Fundamentals of Auditing & Assurance Services", "tos": 4 },
+        { "code": "2", "title": "Govenance, Ethics, and Quality Management", "tos": 5, "self": true, "subs": [
+          { "code": "2.1", "title": "Legal framework: RA 9298 and its IRR", "tos": null },
+          { "code": "2.2", "title": "Ethical framework: 2018 Revised Code of Ethics for Prof. Accountants in the PH", "tos": null } ] },
+        { "code": "3", "title": "Risk-Based FS Audit", "tos": 10 },
+        { "code": "4", "title": "Planning the Audit and Performing RAPs", "tos": 4, "subs": [
+          { "code": "4.1", "title": "Pre-engagement Activities", "tos": null },
+          { "code": "4.2", "title": "Audit Planning", "tos": null },
+          { "code": "4.3", "title": "Supervision and Monitoring", "tos": null } ] },
+        { "code": "5", "title": "Understanding the Entity and its Environment", "tos": 2 },
+        { "code": "6", "title": "Assessing Risk of Material Misstatements", "tos": 3 },
+        { "code": "7", "title": "Audit Objectives, Procedures, Evidence, & Doc.", "tos": 5 },
+        { "code": "8", "title": "Audit Sampling", "tos": null },
+        { "code": "9", "title": "Completing the Audit and Post Audit Responsibilities", "tos": 5 },
+        { "code": "11", "title": "Auditing in a CIS Environment", "tos": 3 },
+        { "code": "12", "title": "Transaction Cycles", "tos": null, "subs": [
+          { "code": "12.1", "title": "Tests of Transaction Cycles", "tos": null },
+          { "code": "12.2", "title": "Tests of Control - Inventory & PPE", "tos": null },
+          { "code": "12.3", "title": "Tests of Control - Purchases & Cash Disbursements", "tos": null },
+          { "code": "12.4", "title": "Tests of Control - Revenue", "tos": null },
+          { "code": "12.5", "title": "TOCs & Substantive Tests - Conversion Cycle", "tos": null },
+          { "code": "12.6", "title": "Substantive Testing - Conversion Cycle", "tos": null },
+          { "code": "12.7", "title": "Substantive Testing - Expenditure", "tos": null },
+          { "code": "12.8", "title": "Substantive Testing - Financing Cycle", "tos": null },
+          { "code": "12.9", "title": "Substantive Testing - Revenue Cycle", "tos": null } ] },
+        { "code": "13", "title": "Risk Response - Audit Problems", "tos": 14, "subs": [
+          { "code": "13.1", "title": "Audit of Cash & Cash Equivalents", "tos": null },
+          { "code": "13.2", "title": "Audit of Sales & Receivables", "tos": null },
+          { "code": "13.3", "title": "Audit of Inventories and COGS", "tos": null },
+          { "code": "13.4", "title": "Audit of PPE", "tos": null },
+          { "code": "13.5", "title": "Audit of Investments", "tos": null },
+          { "code": "13.6", "title": "Audit of Liabilities", "tos": null },
+          { "code": "13.7", "title": "Audit of Shareholder's Equity", "tos": null } ] },
+        { "code": "14", "title": "Reports on Audited FS & Audit Communication & Reporting", "tos": 10 },
+        { "code": "15", "title": "Attestation Services", "tos": 5 }
       ]
     },
     "MAS": {
@@ -1186,133 +219,35 @@
       "statedTopics": 28,
       "statedTotal": 70,
       "chapters": [
-        {
-          "code": "1.0",
-          "title": "Management Accounting",
-          "tos": 45,
-          "self": true,
-          "subs": [
-            {
-              "code": "1.1",
-              "title": "Introduction to Management Accounting",
-              "tos": 2
-            },
-            {
-              "code": "1.2",
-              "title": "Cost Terms, Concepts, and Behaviors",
-              "tos": 4
-            },
-            {
-              "code": "2.1",
-              "title": "Variable & Absorption Costing",
-              "tos": 4
-            },
-            {
-              "code": "2.2",
-              "title": "Cost Volume Profit Analysis",
-              "tos": 4
-            },
-            {
-              "code": "3.1",
-              "title": "Responsibility Accounting & Transfer Pricing",
-              "tos": 4
-            },
-            {
-              "code": "3.2",
-              "title": "Balanced Scorecard",
-              "tos": 4
-            },
-            {
-              "code": "3.3",
-              "title": "Activity Based Costing & Management",
-              "tos": null
-            },
-            {
-              "code": "4.1",
-              "title": "Standard Costing",
-              "tos": null
-            },
-            {
-              "code": "4.2",
-              "title": "Variance Analysis",
-              "tos": null
-            },
-            {
-              "code": "5.1",
-              "title": "Financial Planning, Budgeting, & Forecasting",
-              "tos": 5
-            },
-            {
-              "code": "5.2",
-              "title": "Relevant Costing & Differential Analysis",
-              "tos": 5
-            },
-            {
-              "code": "6.1",
-              "title": "Capital Budgeting",
-              "tos": 8
-            },
-            {
-              "code": "6.2",
-              "title": "Non-routine Short-Run Decision-Making",
-              "tos": 1
-            }
-          ]
-        },
-        {
-          "code": "2.0",
-          "title": "Financial Management",
-          "tos": 20,
-          "subs": [
-            {
-              "code": "7.1",
-              "title": "Nature, Scope, and Objectives of Financial Mgt.",
-              "tos": 3
-            },
-            {
-              "code": "7.2",
-              "title": "FS Analysis",
-              "tos": 5
-            },
-            {
-              "code": "7.3",
-              "title": "Operating Leverage & Total Leverage",
-              "tos": 2
-            },
-            {
-              "code": "7.4",
-              "title": "Working Capital Management",
-              "tos": 6
-            },
-            {
-              "code": "7.5",
-              "title": "Capital Structure & Long-term Financial DM",
-              "tos": 2
-            },
-            {
-              "code": "7.6",
-              "title": "Financial Markets & PH Stock Exchange",
-              "tos": 2
-            }
-          ]
-        },
-        {
-          "code": "3.0",
-          "title": "Economic Concepts Essential to Obtaining an Understanding of Entity's Business and Industry",
-          "tos": 5,
-          "subs": [
-            {
-              "code": "8.1",
-              "title": "Microeconomics",
-              "tos": 3
-            },
-            {
-              "code": "8.2",
-              "title": "Macroeconomics",
-              "tos": 2
-            }
-          ]
-        }
+        { "code": "1", "title": "Introduction Module & Cost Concepts", "tos": null, "subs": [
+          { "code": "1.1", "title": "Introduction to Management Accounting", "tos": 2 },
+          { "code": "1.2", "title": "Cost Terms, Concepts, and Behaviors", "tos": 4 } ] },
+        { "code": "2", "title": "Cost Management", "tos": null, "subs": [
+          { "code": "2.1", "title": "Variable & Absorption Costing", "tos": 4 },
+          { "code": "2.2", "title": "Cost Volume Profit Analysis", "tos": 4 } ] },
+        { "code": "3", "title": "Performance Measurement", "tos": null, "subs": [
+          { "code": "3.1", "title": "Responsibility Accounting & Transfer Pricing", "tos": 4 },
+          { "code": "3.2", "title": "Balanced Scorecard", "tos": 4 },
+          { "code": "3.3", "title": "Activity Based Costing & Management", "tos": null } ] },
+        { "code": "4", "title": "Performance Measurement - Variance Analysis", "tos": 4, "self": true, "subs": [
+          { "code": "4.1", "title": "Standard Costing", "tos": null },
+          { "code": "4.2", "title": "Variance Analysis", "tos": null } ] },
+        { "code": "5", "title": "Profit Planning", "tos": null, "subs": [
+          { "code": "5.1", "title": "Financial Planning, Budgeting, & Forecasting", "tos": 5 },
+          { "code": "5.2", "title": "Relevant Costing & Differential Analysis", "tos": 5 } ] },
+        { "code": "6", "title": "Decision Making", "tos": null, "subs": [
+          { "code": "6.1", "title": "Capital Budgeting", "tos": 8 },
+          { "code": "6.2", "title": "Non-routine Short-Run Decision-Making", "tos": 1 } ] },
+        { "code": "7", "title": "Financial Management", "tos": null, "subs": [
+          { "code": "7.1", "title": "Nature, Scope, and Objectives of Financial Mgt.", "tos": 3 },
+          { "code": "7.2", "title": "FS Analysis", "tos": 5 },
+          { "code": "7.3", "title": "Operating Leverage & Total Leverage", "tos": 2 },
+          { "code": "7.4", "title": "Working Capital Management", "tos": 6 },
+          { "code": "7.5", "title": "Capital Structure & Long-term Financial DM", "tos": 2 },
+          { "code": "7.6", "title": "Financial Markets & PH Stock Exchange", "tos": 2 } ] },
+        { "code": "8", "title": "Economics", "tos": null, "subs": [
+          { "code": "8.1", "title": "Microeconomics", "tos": 3 },
+          { "code": "8.2", "title": "Macroeconomics", "tos": 2 } ] }
       ]
     }
   }
