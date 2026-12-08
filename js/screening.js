@@ -2,6 +2,7 @@ import { h, toast, report } from './ui.js';
 import * as db from './db.js';
 import { localISO, SUBJECTS, screenGroups, validateEntry, scoreOf, band, isReliable, hitsFor, allocate } from './model.js';
 import { getSubj, setSubj } from './views.js';
+import { confidenceGap, gapLabel, tosFactor } from './sprint2.js';
 const today = () => localISO();
 const BC = { Weak: '#ff6b6b', Developing: '#ffb454', Strong: '#3ddc84' };
 const pill = b => h('span', { class: 'fl', style: `background:${BC[b]};margin:0` }, b);
@@ -57,15 +58,22 @@ export async function screening(root) {
         await db.put('screenings', rec); scr.set(id, rec); refresh();
       } catch (e) { report(e, 'save screening'); }
     };
-    const tbl = h('table', { class: 'scr' }, h('tr', {}, ['Subtopic', 'Files', 'Correct', 'Total', 'Score', 'Band', 'Reliability', 'Previous', 'Change'].map(x => h('th', {}, x))));
+    const tbl = h('table', { class: 'scr' }, h('tr', {}, ['Subtopic', 'Files', 'Correct', 'Total', 'Score', 'Self', 'Band', 'Reliability', 'Previous', 'Change'].map(x => h('th', {}, x))));
     let lastTopic = null;
     for (const g of G) {
-      if (g.topic.id !== lastTopic) { lastTopic = g.topic.id; tbl.append(h('tr', { class: 'tr-topic' }, h('td', { colspan: 9 }, g.topic.name))); }
+      if (g.topic.id !== lastTopic) { lastTopic = g.topic.id; tbl.append(h('tr', { class: 'tr-topic' }, h('td', { colspan: 10 }, g.topic.name))); }
       const s = scr.get(round.id + '|' + g.group.id) || {};
       const mk = k => { const i = h('input', { type: 'number', min: 0, step: 1, value: s[k] ?? '', 'aria-label': `${k}: ${g.group.name}` }); i.addEventListener('change', () => commit(g)); return i; };
       const c = mk('correct'), t = mk('total'); ins[g.group.id] = { c, t };
-      const cl = cells[g.group.id] = { score: h('td'), band: h('td'), rel: h('td'), prev: h('td'), delta: h('td') };
-      tbl.append(h('tr', {}, h('td', {}, g.group.name), h('td', { class: 'mut' }, g.size), h('td', {}, c), h('td', {}, t), cl.score, cl.band, cl.rel, cl.prev, cl.delta));
+      // E7: 1-10 confidence for this subtopic. Saved on its own progress record, so it never touches a score.
+      const selfSel = h('select', { class: 'self', 'aria-label': 'Self-rating for ' + g.group.name, title: 'Confidence: how sure you are you would answer this correctly. It never replaces a measured score; it only breaks ties and points out over- or under-confidence.' },
+        [['', '\u2013'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [String(n), String(n)])].map(([v, l]) => h('option', { value: v, selected: String((prog[g.group.id] || {}).self ?? '') === v }, l)));
+      selfSel.addEventListener('change', () => run(async () => {
+        const cur = prog[g.group.id] || { id: g.group.id, done: false, link: '', comment: '', flags: [] };
+        await db.put('progress', { ...cur, self: selfSel.value === '' ? null : Number(selfSel.value), updatedAt: new Date().toISOString() });
+      }, 'self rating'));
+      const cl = cells[g.group.id] = { score: h('td'), self: h('td', {}, selfSel), band: h('td'), rel: h('td'), prev: h('td'), delta: h('td') };
+      tbl.append(h('tr', {}, h('td', {}, g.group.name), h('td', { class: 'mut' }, g.size), h('td', {}, c), h('td', {}, t), cl.score, cl.self, cl.band, cl.rel, cl.prev, cl.delta));
     }
     const box = () => h('div', { class: 'panel', style: 'margin-top:10px' });
     const sumBox = box(), rankBox = box(), allocBox = box();
@@ -73,7 +81,7 @@ export async function screening(root) {
 
     const renderAlloc = () => {
       const rows = cur.filter(x => !(S.excl && !x.rel)), H = parseFloat(alloc.hours);
-      const sug = allocate(rows.map(x => ({ id: x.g.group.id, score: x.sc, size: x.g.size })), H, cfg.strongFrom);
+      const sug = allocate(rows.map(x => ({ id: x.g.group.id, score: x.sc, size: x.g.size * tosFactor(x.g.group) })), H, cfg.strongFrom);
       const save = () => db.put('settings', alloc).catch(e => report(e, 'allocation'));
       const hi = h('input', { type: 'number', min: 0, step: 0.5, value: alloc.hours, style: 'width:80px', 'aria-label': 'Hours to split' });
       hi.addEventListener('change', () => { alloc.hours = hi.value; save(); renderAlloc(); });
@@ -88,7 +96,7 @@ export async function screening(root) {
       const allStrong = cur.length > 0 && rows.every(x => x.sc >= cfg.strongFrom);
       allocBox.replaceChildren(h('h2', {}, 'Study-time suggestion (estimate)'),
         h('div', { class: 'tool' }, 'Hours to split:', hi, h('label', {}, ex, ' exclude tentative scores')),
-        h('div', { class: 'mut' }, `Weight = (${cfg.strongFrom}% minus score) x number of counted notes files; zero at or above Strong. A rough guide, not a prediction. It ignores difficulty and exam weighting.`),
+        h('div', { class: 'mut' }, `Weight = (${cfg.strongFrom}% minus score) x number of counted notes files x the chapter's TOS weight (1 where the sheet has none); zero at or above Strong. A rough guide, not a prediction. It ignores difficulty.`),
         !(H > 0) ? h('p', {}, 'Enter the hours you want to split to see a suggestion.') : allStrong ? h('p', {}, 'Every screened subtopic is at or above Strong, so no study time is suggested.') : null,
         cur.length ? h('table', {}, h('tr', {}, ['Subtopic', 'Score', 'Files', 'Suggested h', 'My hours', 'Effective h'].map(x => h('th', {}, x))), trs,
           h('tr', {}, h('td', { colspan: 5 }, H > 0 ? `Total effective hours (target ${H})` : 'Total effective hours'), h('td', {}, tot.toFixed(1)))) : h('div', { class: 'mut' }, 'No screened subtopics yet.'));
@@ -101,7 +109,9 @@ export async function screening(root) {
         c.band.replaceChildren(); c.score.textContent = c.rel.textContent = c.prev.textContent = c.delta.textContent = ''; c.rel.className = '';
         if (here >= 0) {
           const r = hits[here].rec, sc = scoreOf(r.correct, r.total), rl = isReliable(r.total, cfg);
-          c.score.textContent = `${fmt(sc)} (${r.correct}/${r.total})`; c.band.append(pill(band(sc, cfg)));
+          c.score.textContent = `${fmt(sc)} (${r.correct}/${r.total})`;
+          const gl = gapLabel(confidenceGap((prog[g.group.id] || {}).self, sc));
+          c.band.append(pill(band(sc, cfg)), gl ? h('span', { class: 'fl gap', title: `You rated this ${(prog[g.group.id] || {}).self}/10 but measured ${fmt(sc)}.` }, gl) : '');
           c.rel.textContent = rl ? 'Reliable' : 'Tentative'; if (!rl) c.rel.className = 'mut';
           if (here > 0) { const p = hits[here - 1], ps = scoreOf(p.rec.correct, p.rec.total), d = sc - ps; c.prev.textContent = `${fmt(ps)} (${p.round.name})`; c.delta.textContent = (d > 0 ? '+' : '') + (+d.toFixed(1)) + ' pts'; }
         }

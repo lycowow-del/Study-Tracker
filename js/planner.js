@@ -1,4 +1,5 @@
 // Pure planning logic (no DOM or IndexedDB). Package 9.
+import { tosFactor } from './sprint2.js';
 export const STUDY_ACTIVITIES = ['Notes / lecture', 'Practice questions', 'Review', 'Assessment', 'Other'];
 // hours[getDay()]: index 0 = Sunday. Defaults are placeholders inside your stated 2-4 hours on weekdays; weekends are editable.
 export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3 };
@@ -6,8 +7,9 @@ const DAY = 864e5;
 export const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const weekdayOf = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
 export const mondayOf = iso => addDays(iso, -((weekdayOf(iso) + 6) % 7));
-// Weight of a subtopic = (Strong cut-off - score) x counted notes files; unknown score is treated as the Weak cut-off.
-export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size;
+// Weight of a subtopic = (Strong cut-off - score) x counted notes files x exam weight (E17: the sheet's
+// TOS weight, or 1 where a sheet has none). Unknown score is treated as the Weak cut-off.
+export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size * tosFactor(t);
 // Split `units` whole 15-minute units across weights (largest-remainder rounding).
 export function split(units, weights) {
   const sum = weights.reduce((a, b) => a + b, 0), raw = weights.map(w => units * w / sum), base = raw.map(Math.floor);

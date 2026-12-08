@@ -8,9 +8,10 @@ import { dataMgmt, checkReminder } from './data.js';
 import { analyticsPage } from './analytics-view.js';
 import { toolsPage } from './tools.js';
 import { plannerPage } from './planner-view.js';
+import { calendarPage } from './calendar.js';
 import { registerPwa, initOffline } from './pwa.js';
 const NAV = [['dashboard', 'Command Center', dashboardPage], ['syllabus', 'Syllabus', syllabus], ['screening', 'Screening', screening], ['assessments', 'Assessments', assessments],
-  ['data', 'Data Management', dataMgmt], ['analytics', 'Analytics', analyticsPage], ['tools', 'Study Tools', toolsPage], ['planner', 'Planner', plannerPage], ['settings', 'Settings', settings]];
+  ['data', 'Data Management', dataMgmt], ['analytics', 'Analytics', analyticsPage], ['tools', 'Study Tools', toolsPage],   ['planner', 'Planner', plannerPage], ['calendar', 'Calendar', calendarPage], ['settings', 'Settings', settings]];
 addEventListener('error', e => report(e.error || e.message, 'window'));
 addEventListener('unhandledrejection', e => report(e.reason, 'promise'));
 const nav = document.getElementById('nav'), main = document.getElementById('main');

@@ -4,6 +4,7 @@ import { SUBJECTS, screenGroups, progress, localISO } from './model.js';
 import { buildEvidence, analyze, buildSources } from './analytics.js';
 import { recommend, deadlines, activityFeed, weekMinutes } from './reco.js';
 import { weekSummary } from './planner.js';
+import { activeBlock, daysTo } from './sprint2.js';
 import { getSubj, setSubj } from './views.js';
 const COL = { Mastered: '#3ddc84', Developing: '#ffb454', Weak: '#ff6b6b', 'Too little evidence': '#5b646c' };
 const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
@@ -16,12 +17,13 @@ export async function dashboardPage(root) {
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'),
       subs: await db.all('subjects'), types: await db.assessTypes(), sessions: await db.all('sessions'), plan: await db.all('plan'), cfg: await db.planCfg(), prog: await db.all('progress'), cS: await db.screenCfg(), cA: await db.analyticsCfg(),
-      exam: ((await db.get('settings', 'exam')) || {}).date || '', snoozed: ((await db.get('settings', 'snoozed')) || {}).items || {} };
+      exam: ((await db.get('settings', 'exam')) || {}).date || '', snoozed: ((await db.get('settings', 'snoozed')) || {}).items || {}, blocks: await db.blocksCfg() };
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const draw = () => {
     root.replaceChildren();
     const now = new Date(), { cS, cA } = d, done = id => d.prog.some(p => p.id === id && p.done);
+    const selfOf = id => (d.prog.find(p => p.id === id) || {}).self;
     const skip = new Set(d.types.filter(t => !t.countsTowardMastery).map(t => t.id)), ev = buildEvidence({ ...d, skipTypes: skip });
     const data = SUBJECTS.map(s => {
       const groups = screenGroups(d.nodes, s);
@@ -32,6 +34,7 @@ export async function dashboardPage(root) {
     const examIn = h('input', { type: 'date', value: d.exam, 'aria-label': 'CPALE exam date' });
     examIn.addEventListener('change', () => run(() => db.put('settings', { key: 'exam', date: examIn.value }), 'exam date'));
     const dl = deadlines(d.subs, d.exam, now).filter(x => !/ target$/.test(x.label)), nx = dl.find(x => x.days >= 0) || dl[0];
+    const blk = activeBlock(d.blocks, localISO(now)), blkLeft = blk ? daysTo(blk.to, localISO(now)) : null;
     const wk = weekMinutes(d.assessments, now), ws = weekSummary({ today: localISO(now), cfg: d.cfg, sessions: d.sessions, plan: d.plan });
     const kpi = (value, label, tip) => h('div', { class: 'kpi' }, h('b', {}, value), h('span', {}, label), tip ? hint(tip) : null);
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
@@ -39,15 +42,18 @@ export async function dashboardPage(root) {
         hint('Coverage counts the notes you ticked. Readiness counts only measured results from screening and assessments. They are kept separate on purpose.')),
       h('div', { class: 'strip' },
         h('div', { class: 'kpi' }, examIn, h('span', {}, 'exam date')),
-        kpi(nx ? (nx.days < 0 ? 'passed' : nx.days + ' days') : '–', nx ? nx.label : 'no deadline',
-          'Set the CPALE exam date here. Subject target dates still appear under Syllabus; they are replaced by the four blocks in the calendar sprint.'),
+        blk ? kpi(blk.name, blk.state === 'current' ? (blkLeft == null ? 'current block' : blkLeft < 0 ? 'block over' : `block ends in ${blkLeft} days`)
+            : blk.state === 'upcoming' ? `starts in ${daysTo(blk.from, localISO(now))} days` : 'finished',
+            'Study block from Settings. Blocks replace the per-subject target dates.')
+          : kpi(nx ? (nx.days < 0 ? 'passed' : nx.days + ' days') : '–', nx ? nx.label : 'no deadline',
+            'Set the CPALE exam date here. Set the four study blocks in Settings to see the current phase here instead.'),
         kpi(hrs(ws.actual) + ' h', `studied of ${hrs(ws.target)} h`, 'From the study log in Planner. Weekly capacity is set there too.'),
         kpi(hrs(ws.planned) + ' h', 'planned', 'Planned blocks for this week from Planner.'),
         kpi(String(ws.rows.filter(r => r.status === 'missed').length), 'missed days', 'Days this week whose planned block was not marked done.')));
 
     if (cur.groups.length) {
       const hasScr = d.rounds.some(r => !r.removedAt && r.subject === S.subj && d.screenings.some(s => s.roundId === r.id && s.total > 0));
-      const rec = recommend({ per: cur.res.per, cS, cA, now, hasScreening: hasScr, subject: S.subj, snoozed: d.snoozed, ticked: p => p.g.files.filter(f => done(f.id)).length });
+      const rec = recommend({ per: cur.res.per, cS, cA, now, hasScreening: hasScr, subject: S.subj, snoozed: d.snoozed, ticked: p => p.g.files.filter(f => done(f.id)).length, self: selfOf });
       const snooze = (id, until) => run(() => db.put('settings', { key: 'snoozed', items: { ...d.snoozed, [id]: until } }), 'snooze');
       const card = (r, isSnoozed) => h('div', { class: 'rec' },
         h('span', { class: 'rt' }, r.title), hint(r.why),

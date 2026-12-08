@@ -427,3 +427,51 @@ assert.deepEqual(syllabusNodes('AUD', syl.subjects.AUD).filter(n => n.kind === '
   'AUD numbering is kept as given (there is no topic 10 in the sheet)');
 for (const [subj, sum, stated] of tosReport) console.log(`  TOS ${subj}: rows add to ${sum}, sheet TOTAL says ${stated}${sum === stated ? '' : '  <-- differs'}`);
 console.log('PASS: S1 syllabi (six worksheets, ' + rows5 + ' trackable rows)');
+
+// ---- Sprint 2: self-rating (E7), four blocks (E8), TOS weighting (E17) ----
+import { DEFAULT_BLOCKS, normBlocks, validateBlocks, activeBlock, daysTo, selfOk, selfPct, confidenceGap, gapLabel, byScoreThenSelf, tosFactor } from '../js/sprint2.js';
+assert.equal(DEFAULT_BLOCKS.length, 4);
+assert.deepEqual(DEFAULT_BLOCKS.map(b => b.name), ['Completion', 'Mastery', 'Pre-week', 'Final week']);
+assert.equal(normBlocks(undefined).length, 4, 'missing settings still gives four blocks');
+assert.equal(normBlocks([{ id: 'b-mastery', from: '2026-10-01' }]).find(b => b.id === 'b-mastery').from, '2026-10-01', 'saved dates kept');
+assert.equal(normBlocks([{ id: 'b-mastery', from: '2026-10-01' }]).find(b => b.id === 'b-completion').name, 'Completion', 'other blocks keep their defaults');
+assert.equal(normBlocks([{ id: 'zzz', name: 'Junk' }]).length, 4, 'unknown ids are dropped');
+assert.deepEqual(validateBlocks([]), { ok: true });
+assert.equal(validateBlocks([{ id: 'b-final', from: '2026-12-10', to: '2026-12-01' }]).ok, false, 'end before start');
+assert.equal(validateBlocks([{ id: 'b-final', from: '2026-13-01' }]).ok, false, 'impossible date');
+assert.equal(activeBlock([], '2026-12-07'), null, 'no dates = no active block (old behaviour kept)');
+const BK = normBlocks([
+  { id: 'b-completion', from: '2026-11-01', to: '2026-11-30' },
+  { id: 'b-mastery', from: '2026-12-01', to: '2026-12-20' },
+  { id: 'b-preweek', from: '2026-12-21', to: '2026-12-31' }]);
+assert.equal(activeBlock(BK, '2026-12-07').name, 'Mastery'); assert.equal(activeBlock(BK, '2026-12-07').state, 'current');
+assert.equal(activeBlock(BK, '2026-11-30').name, 'Completion', 'last day is inside the block');
+assert.equal(activeBlock(BK, '2027-01-05').name, 'Pre-week'); assert.equal(activeBlock(BK, '2027-01-05').state, 'past');
+assert.equal(activeBlock(BK, '2026-03-01').name, 'Completion'); assert.equal(activeBlock(BK, '2026-03-01').state, 'upcoming');
+assert.equal(daysTo('2026-12-20', '2026-12-07'), 13); assert.equal(daysTo('2026-12-01', '2026-12-07'), -6); assert.equal(daysTo('', '2026-12-07'), null);
+assert.equal(selfOk(7), true); assert.equal(selfOk(0), false); assert.equal(selfOk(11), false); assert.equal(selfOk(7.5), false); assert.equal(selfOk('7'), false);
+assert.equal(selfPct(7), 70); assert.equal(selfPct(null), null);
+assert.equal(confidenceGap(9, 70), 20); assert.equal(confidenceGap(5, 82), -32); assert.equal(confidenceGap(null, 70), null); assert.equal(confidenceGap(9, null), null);
+assert.equal(gapLabel(20), 'Overconfident'); assert.equal(gapLabel(19), ''); assert.equal(gapLabel(-20), 'Underconfident'); assert.equal(gapLabel(null), '');
+assert.equal(byScoreThenSelf({ S: 70, self: 8 }, { S: 70, self: 3 }) > 0, true, 'equal scores: the lower self-rating sorts first');
+assert.equal(byScoreThenSelf({ S: 60, self: 9 }, { S: 70, self: 1 }) < 0, true, 'score always wins over the rating');
+assert.equal(tosFactor({ tos: 12 }), 12); assert.equal(tosFactor({}), 1); assert.equal(tosFactor({ tos: 0 }), 1); assert.equal(tosFactor(null), 1);
+// E17: a high-TOS weak topic outranks a low-TOS one at the same score, and the rating only breaks ties.
+const mkPer = (id, tos, S) => ({ S, Q: 20, status: 'Weak', sub: '', lastDate: '2026-11-01', g: { group: { id, name: id.toUpperCase(), tos }, size: 5, files: [] } });
+const recCfg = { cS: DEFAULT_SCREEN, cA: { halfLifeDays: 60, repeatFactor: 0.5, masteryQ: 20, masteryA: 2, retentionDays: 14, retentionMinQ: 5, recentDays: 30 }, now: new Date(2026, 11, 7), hasScreening: true, subject: 'FAR' };
+const r17 = recommend({ ...recCfg, per: [mkPer('low', 5, 70), mkPer('high', 20, 70)] });
+assert.deepEqual(r17.items.map(r => r.id), ['weak:high', 'weak:low'], 'TOS weight decides between equal scores');
+const rTie = recommend({ ...recCfg, per: [mkPer('a', 10, 70), mkPer('b', 10, 70)], self: id => ({ a: 8, b: 2 })[id] });
+assert.deepEqual(rTie.items.map(r => r.id), ['weak:b', 'weak:a'], 'equal priority: the lower self-rating comes first');
+const rGap = recommend({ ...recCfg, per: [mkPer('a', 10, 70)], self: () => 9 });
+assert(/overconfident/i.test(rGap.items[0].why), 'confidence gap is explained');
+assert(!/confident/i.test(recommend({ ...recCfg, per: [mkPer('a', 10, 70)] }).items[0].why), 'no note when there is no rating');
+// the planner now weights by TOS too, and still behaves as before where a sheet has no weight
+assert.equal(topicWeight({ S: 60, size: 5 }, DEFAULT_SCREEN), 160, 'no TOS: unchanged');
+assert.equal(topicWeight({ S: 60, size: 5, tos: 10 }, DEFAULT_SCREEN), 1600);
+const planCfg = { hours: [3, 3, 3, 3, 3, 3, 3], blockDays: 3, reviewMinutes: 0, focus: 2 };
+const tp17 = (gid, tos) => ({ gid, name: gid, size: 5, ticked: 0, S: 62, tos });
+const gp17 = generatePlan({ start: '2026-12-07', horizon: 1, cfg: planCfg, cS: DEFAULT_SCREEN, subjects: [{ id: 'FAR', topics: [tp17('small', 2), tp17('big', 20)] }] });
+assert.equal(gp17.days[0].items[0].gid, 'big', 'the heavier exam topic gets the first block');
+assert(gp17.days[0].items[0].minutes > gp17.days[0].items[1].minutes, 'and more of the day');
+console.log('PASS: sprint 2 (self-rating, blocks, TOS weighting)');

@@ -55,3 +55,12 @@ input[type=date],input[type=color]{background:#1b2025;color:var(--tx);border:1px
 .banner{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#2a2314;border:1px solid #ffb454;border-radius:8px;padding:8px 12px;z-index:20;display:flex;gap:10px;align-items:center}
 .danger{border-color:var(--err)}
 .net{position:fixed;left:8px;bottom:8px;background:#2a2314;border:1px solid #ffb454;border-radius:12px;padding:2px 10px;font-size:11px;z-index:20}
+
+/* Sprint 2 design foundation (E9): a few more tokens plus the shared components the sprint adds,
+   so later screens reuse names instead of inventing colours and shapes. */
+:root{--r:6px;--sp:8px;--ok:#3ddc84;--warn:#ffb454;--acc2:#6ab0ff;--surface2:#1b2025;--pill:999px}
+.blockchip{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:var(--pill);padding:2px 10px;font-weight:600}
+.selfb{font-size:10px;color:var(--acc2);border:1px solid var(--line);border-radius:var(--pill);padding:1px 6px}
+.tos{font-size:10px;color:var(--mut);margin-left:6px;font-weight:400}
+.fl.gap{background:var(--warn);color:#000;margin-left:4px}
+.self{width:58px;padding:2px 4px}
