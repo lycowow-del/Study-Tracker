@@ -1,7 +1,7 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN } from './planner.js';
-import { syllabusNodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
+import { syllabusNodes, applyBlockCodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
 const NAME = 'cpale-tracker', VERSION = 5;
 // Ordered migrations: each adds structure only and never deletes user data.
@@ -73,6 +73,18 @@ export async function seed() {
     await put('meta', { key: 'seeded2', value: new Date().toISOString() });
   }
   await seedSyllabi();
+  await numberCodes();
+}
+// One-time move of the sheet's numbers ("3.0", "2.1") to chart-of-accounts blocks (3000, 3100).
+// It only rewrites codes that are empty or still the sheet's own number, so a code you typed stays.
+// The old number is kept in `ref`; ids do not change, so ticks and ratings are untouched.
+async function numberCodes() {
+  if (await get('meta', 'numbered1')) return;
+  try {
+    const nodes = await all('nodes'), changed = applyBlockCodes(nodes);
+    if (changed.length) await putMany('nodes', changed);
+    await put('meta', { key: 'numbered1', value: new Date().toISOString() });
+  } catch (e) { await logError(e, 'numbering'); }
 }
 // Separate flag, so a profile seeded before the syllabi existed still gets them on next load.
 // Nodes go in by deterministic id, so a second run changes nothing, and ticks live in their own

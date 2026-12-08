@@ -1,4 +1,5 @@
 // Pure functions (no DOM/IndexedDB) so they can be tested in Node.
+import { chapterCode, childCode, nodeCode } from './syllabus-edit.js';
 export const COUNTED = new Set(['Core', 'Visitor', 'Gap']); // Optional and Reserved are shown but not counted
 export const SUBJECTS = ['FAR', 'AFAR', 'RFBT', 'TAX', 'AUD', 'MAS'];
 export const DEFAULT_FLAGS = [
@@ -31,17 +32,20 @@ export const SEED_SYLLABI = [...SUBJECTS];
 export const leafTos = ch => ch.tos != null
   ? Number(ch.tos) || 0
   : (ch.subs || []).reduce((a, s) => a + (Number(s.tos) || 0), 0);
+// Codes follow the chart-of-accounts blocks, not the sheet's own numbers: a chapter is 1000, 2000
+// ..., its first subtopic 1100 and the next 1200. The sheet's number is kept in `ref` so the printed
+// syllabus still maps onto the app. Ids never change, so existing ticks and ratings stay attached.
 export function syllabusNodes(subject, spec) {
   const tid = topicId(subject, 'tos');
   const out = [{ id: tid, subject, kind: 'topic', parent: null, code: '', name: spec.title, order: 0, status: '', tags: '', note: '', removedAt: null }];
   spec.chapters.forEach((ch, i) => {
-    const gid = groupId(subject, 'tos', ch.code);
-    out.push({ id: gid, subject, kind: 'group', parent: tid, code: ch.code, name: ch.title, tos: ch.tos ?? null, order: i, status: '', tags: '', note: '', removedAt: null });
+    const gid = groupId(subject, 'tos', ch.code), gcode = chapterCode(i);
+    out.push({ id: gid, subject, kind: 'group', parent: tid, code: gcode, ref: ch.code || '', name: ch.title, tos: ch.tos ?? null, order: i, status: '', tags: '', note: '', removedAt: null });
     // A chapter whose own row carries a tick in the workbook is also a trackable row (e.g. TAX 1).
     const own = ch.self ? [{ code: ch.code, title: ch.title, tos: ch.tos ?? null }] : [];
     const rows = ch.subs && ch.subs.length ? [...own, ...ch.subs] : [{ code: '', title: 'Notes', tos: ch.tos ?? null }];
     rows.forEach((r, j) => out.push({ id: `n:${subject}:tos:${ch.code}:${r.code || '_'}:${j}`, subject, kind: 'file', parent: gid,
-      code: r.code || '', name: r.title, tos: r.tos ?? null, order: j, status: 'Core', tags: '', note: '', removedAt: null }));
+      code: childCode(gcode, j + 1, rows.length), ref: r.code || '', name: r.title, tos: r.tos ?? null, order: j, status: 'Core', tags: '', note: '', removedAt: null }));
   });
   return out;
 }
@@ -55,8 +59,10 @@ export function kidsOf(nodes) {
   for (const a of m.values()) a.sort((x, y) => x.order - y.order);
   return m;
 }
+// Every trackable notes row below an item. A file that holds its own children is a branch, not a
+// leaf, so only the deepest files are counted: that is what ticks, ratings and coverage refer to.
 export function filesUnder(id, kids) {
-  const out = [], walk = i => { for (const c of kids.get(i) || []) c.kind === 'file' ? out.push(c) : walk(c.id); };
+  const out = [], walk = i => { for (const c of kids.get(i) || []) { if (c.kind === 'file' && !(kids.get(c.id) || []).length) out.push(c); else walk(c.id); } };
   walk(id); return out;
 }
 export function descendants(id, nodes) {
@@ -98,7 +104,7 @@ export function screenGroups(nodes, subject) {
   const kids = kidsOf(nodes.filter(n => n.subject === subject)), out = [];
   for (const t of kids.get('root:' + subject) || []) for (const g of kids.get(t.id) || []) {
     if (g.kind !== 'group') continue;
-    const files = (kids.get(g.id) || []).filter(f => f.kind === 'file' && COUNTED.has(f.status));
+    const files = filesUnder(g.id, kids).filter(f => COUNTED.has(f.status));
     if (files.length) out.push({ topic: t, group: g, files, size: files.length });
   }
   return out;
@@ -185,3 +191,53 @@ export function attemptInfo(subject, name, list) {
 // ---- Local calendar day helpers (dates in this app are YYYY-MM-DD in the user's own timezone) ----
 export const localISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const todayNum = (now = new Date()) => Math.floor(Date.parse(localISO(now) + 'T00:00:00Z') / 864e5);
+
+// ---- Sprint 7: chart-of-accounts block numbering ----
+// Codes that came from the syllabus sheet ("3.0", "2.1") or that are still empty are re-derived from
+// their position in the tree. A code you typed yourself (say FAR-101) is left alone unless force is
+// set. The old number is kept once in `ref`, so nothing is lost. Returns the nodes to persist.
+const LEGACY_CODE = /^\d{1,2}(\.\d{1,2})?$/;
+export function applyBlockCodes(nodes, { force = false } = {}) {
+  const kids = kidsOf(nodes), changed = [];
+  const ok = n => force || !n.code || LEGACY_CODE.test(String(n.code));
+  const put = (n, code) => {
+    if (!n || String(n.code || '') === code) return;
+    if (!ok(n)) return;
+    const ref = n.ref || (LEGACY_CODE.test(String(n.code || '')) ? String(n.code) : '');
+    changed.push({ ...n, code, ...(ref ? { ref } : {}) });
+  };
+  const numberTree = (parentId, parentCode) => {
+    const ch = kids.get(parentId) || [], total = ch.length;
+    ch.forEach((c, j) => {
+      const target = childCode(parentCode, j + 1, total);
+      put(c, target);
+      numberTree(c.id, ok(c) ? target : (nodeCode(c) || target));
+    });
+  };
+  for (const t of nodes.filter(n => n.kind === 'topic' && !n.removedAt)) {
+    const groups = (kids.get(t.id) || []).filter(g => g.kind === 'group');
+    groups.forEach((g, i) => { const code = chapterCode(i); put(g, code); numberTree(g.id, ok(g) ? code : (nodeCode(g) || code)); });
+  }
+  return changed;
+}
+// Ratings now live on the leaves, so a chapter's rating is the average of the rated rows inside it.
+// Returns Map(groupId -> {n, avg, updatedAt}) so Screening, Syllabus and Analytics agree.
+export function selfRollup(nodes, prog) {
+  const by = new Map(nodes.map(n => [n.id, n])), agg = new Map();
+  const groupOf = id => { let n = by.get(id); while (n && n.kind !== 'group') n = by.get(n.parent); return n ? n.id : id; };
+  for (const p of prog || []) {
+    const v = Number(p && p.self);
+    if (!(Number.isInteger(v) && v >= 1 && v <= 10)) continue;
+    const gid = groupOf(p.id), a = agg.get(gid) || { n: 0, sum: 0, avg: null, updatedAt: '' };
+    a.n++; a.sum += v; a.avg = Math.round((a.sum / a.n) * 10) / 10;
+    if (String(p.updatedAt || '') > a.updatedAt) a.updatedAt = String(p.updatedAt || '');
+    agg.set(gid, a);
+  }
+  return agg;
+}
+export function depthOf(nodes, id) {
+  const by = new Map(nodes.map(n => [n.id, n]));
+  let d = 0, n = by.get(id);
+  while (n && n.parent) { d++; n = by.get(n.parent); }
+  return d;
+}

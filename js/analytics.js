@@ -1,5 +1,5 @@
 // Pure analytics engine (no DOM or IndexedDB). Formulas are those approved for Package 6 (P6-D1 to P6-D6).
-import { todayNum } from './model.js';
+import { todayNum, selfRollup } from './model.js';
 export const DEFAULT_ANALYTICS = { halfLifeDays: 60, repeatFactor: 0.5, masteryQ: 20, masteryA: 2, retentionDays: 14, retentionMinQ: 5, recentDays: 30, selfWeight: 3 };
 // A 1-10 self-rating is evidence at a discount: it weighs like this many questions, so it moves the
 // score without ever being counted as questions, and measured results still outrank it.
@@ -15,11 +15,17 @@ const pct = (n, d) => d > 0 ? 100 * n / d : null;
 // Evidence = count-based assessment rows + the 1-10 self-rating. Screening quiz scores are no longer
 // used: the Sprint 6 screening page records confidence only, so any correct/total kept from older
 // versions stays in storage but never reaches a score. Percent-only rows (n unknown) are excluded.
-export function buildEvidence({ assessments, rows, progress, prog, skipTypes = new Set(), cA = DEFAULT_ANALYTICS }) {
+// Ratings are recorded per subtopic row, so when the node tree is available they are rolled up to
+// the chapter that Analytics, the Planner and the Command Center work in. One rating per chapter is
+// used, the average of the rows rated inside it, so a chapter is never counted twice.
+export function buildEvidence({ assessments, rows, progress, prog, nodes, skipTypes = new Set(), cA = DEFAULT_ANALYTICS }) {
   const A = new Map(assessments.filter(a => !a.removedAt && !skipTypes.has(a.typeId)).map(a => [a.id, a]));
   const items = [], excluded = {};
   const W = Number(cA.selfWeight) > 0 ? Number(cA.selfWeight) : SELF_WEIGHT;
-  const P = Array.isArray(progress) ? progress : Object.values(progress || prog || {});
+  const all = Array.isArray(progress) ? progress : Object.values(progress || prog || {});
+  const P = Array.isArray(nodes) && nodes.length
+    ? [...selfRollup(nodes, all)].map(([id, a]) => ({ id, self: Math.round(a.avg), updatedAt: a.updatedAt }))
+    : all;
   for (const p of P) {
     const v = Number(p && p.self), rating = Number.isFinite(v) && v >= 1 && v <= 10 ? v : null;
     if (rating == null) continue;
