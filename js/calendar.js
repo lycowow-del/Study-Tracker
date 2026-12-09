@@ -7,7 +7,7 @@ import { normTask, taskEntry, classEntries, KIND_NAMES, isOverdue } from './task
 
 const mins = value => value ? value >= 60 ? `${Math.floor(value / 60)}h ${value % 60 ? value % 60 + 'm' : ''}` : `${value}m` : '—';
 const dateLabel = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const FILTERS = [['all', 'All'], ['cpale', 'CPALE'], ['integ', 'Integ'], ['classes', 'Classes'], ['personal', 'Personal']];
+const FILTERS = [['all', 'All'], ['cpale', 'CPALE'], ['integ', 'INTEG'], ['classes', 'Classes'], ['personal', 'Personal']];
 
 export async function calendarPage(root) {
   let d, filter = 'all';
@@ -61,8 +61,10 @@ export async function calendarPage(root) {
     const itemLine = entry => {
       if (entry.type === 'class') return h('div', { class: 'cal-entry cal-class' }, h('span', {}, `${entry.subject} · ${entry.start}–${entry.end}`), h('small', {}, entry.room || 'Class'));
       if (entry.type === 'exam') return h('div', { class: 'cal-entry cal-exam' }, h('span', {}, 'CPALE exam'), h('small', {}, d.exam ? dateLabel(d.exam) : ''));
-      if (entry.type === 'task') return h('div', { class: 'cal-entry cal-task' }, h('span', {}, entry.title), h('small', {}, `${KIND_NAMES[entry.kind] || 'Task'}${entry.subject ? ' · ' + entry.subject : ''}${entry.minutes ? ' · ' + mins(entry.minutes) : ''}${entry.done ? ' · done' : ''}`));
-      return h('div', { class: 'cal-entry' }, h('span', {}, `${entry.subject} · ${entry.title}`), h('small', {}, `${entry.minutes}m${entry.done ? ' · done' : ''}`));
+      if (entry.type === 'task') return h('div', { class: 'cal-entry cal-task' }, h('span', {}, entry.title), h('small', {}, `${KIND_NAMES[entry.kind] || 'Task'}${entry.subject ? ' · ' + entry.subject : ''}${entry.minutes ? ' · ' + mins(entry.minutes) : ''}${entry.done ? ' · done' : ''}`),
+        h('a', { class: 'btnlink', href: `#/study?track=${entry.kind === 'integ' ? 'integ' : 'cpale'}&subj=${encodeURIComponent(entry.subject || '')}&note=${encodeURIComponent(entry.title)}` }, '▶ Focus'));
+      return h('div', { class: 'cal-entry' }, h('span', {}, `${entry.subject} · ${entry.title}`), h('small', {}, `${entry.minutes}m${entry.done ? ' · done' : ''}`),
+        h('a', { class: 'btnlink', href: `#/study?track=cpale&subj=${encodeURIComponent(entry.subject || '')}&gid=${encodeURIComponent(entry.gid || '')}&note=${encodeURIComponent(entry.title)}` }, '▶ Focus'));
     };
     const dayCards = h('div', { class: 'calendar-days' }, ...rows.map(row =>
       h('article', { class: `calendar-day calendar-day-${row.status} ${row.date === today ? 'calendar-day-current' : ''}` },

@@ -35,7 +35,7 @@ export async function screening(root) {
     const rated = U.filter(u => rating(u.node.id) != null);
     root.append(
       h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
-      h('h1', {}, 'Screening: ' + S.subj),
+      h('h1', {}, 'Rate: ' + S.subj),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'How confident are you in each subtopic? 1 means no idea, 10 means you could teach it. This is your own rating, so there is nothing to sit and no test to pass. Rate the rows you know, come back to the rest later. A row can be rated even when it holds smaller rows underneath it.'));
 
     if (!U.length) { root.append(h('p', { class: 'mut' }, 'This subject has no subtopics yet. Add them in Syllabus first.')); return; }

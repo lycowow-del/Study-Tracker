@@ -33,7 +33,7 @@ export async function assessments(root) {
     const fld = (l, el) => h('label', {}, l, el);
     const kind = sel('attemptKind', [['first', 'First attempt'], ['repeat', 'Repeat attempt']]), info = h('span', { class: 'mut' });
     // Track says which side of Tickmark this result belongs to. It never changes the score.
-    const trk = h('select', { 'aria-label': 'Track' }, [['cpale', 'CPALE'], ['integ', 'Integ']].map(([v, l]) => h('option', { value: v, selected: normTrack(d.track) === v }, l)));
+    const trk = h('select', { 'aria-label': 'Track' }, [['cpale', 'CPALE'], ['integ', 'INTEG']].map(([v, l]) => h('option', { value: v, selected: normTrack(d.track) === v }, l)));
     trk.addEventListener('change', () => { d.track = trk.value; });
     const upd = () => {
       if (d.id) { info.textContent = `Attempt #${d.attemptNo}`; return; }

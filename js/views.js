@@ -11,13 +11,10 @@ const bar = p => h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` })
 const ask = (m, d = '') => { const v = prompt(m, d); return v && v.trim() ? v.trim() : null; };
 let curSubj = 'FAR';
 export const getSubj = () => curSubj;
-export const setSubj = s => { curSubj = s; };
-
-export async function dashboard(root) {
-  root.append(h('h1', {}, 'Command Center'), h('p', { class: 'mut' }, 'Placeholder panels. Real indicators arrive in later packages.'));
-  const ph = [['Study hours', 7], ['Assessment performance', 4], ['Weakest topics', 6], ['Deadlines and countdown', 7]];
-  root.append(h('div', { class: 'grid' }, ph.map(([n, p]) => h('div', { class: 'panel ph' }, h('h2', {}, n), `Placeholder: Package ${p}`))));
+export async function personal(root) {
+  root.replaceChildren(h('h1', {}, 'Personal'), h('p', { class: 'mut' }, 'Personal tasks and tracking are coming soon.'));
 }
+export const setSubj = s => { curSubj = s; };
 
 export async function syllabus(root) {
   const param = k => { const m = location.hash.match(new RegExp('[?&]' + k + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
@@ -133,7 +130,6 @@ export async function syllabus(root) {
     ta.addEventListener('input', () => { /* parse on demand */ });
     return box;
   }
-  root.append(importPanel(S.subj));
   const base = id => rec[id] || { id, done: false, link: '', comment: '', flags: [] };
   const saveRec = (id, patch) => run(() => db.put('progress', { ...base(id), ...patch, updatedAt: new Date().toISOString() }), 'save progress');
   const saveQuiet = (id, patch) => { rec[id] = { ...base(id), ...patch, updatedAt: new Date().toISOString() }; return db.put('progress', rec[id]).catch(e => report(e, 'save comment')); };
@@ -207,18 +203,6 @@ export async function syllabus(root) {
     } else if (c.kind) wrap.append(h('span', { class: 'warnb', title: c.msg }, '⚠'));
     return wrap;
   };
-  // E7: 1-10 confidence on every subtopic. It lives on the progress record, never in a score.
-  const selfPick = n => {
-    const s = h('select', { class: 'self', 'aria-label': 'Confidence 1-10: ' + nodeTitle(n), title: 'Confidence (not a score): how sure you are you would answer this correctly. It breaks ties and flags over- or under-confidence.' },
-      [['', '\u2013'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => [String(v), String(v)])]
-        .map(([v, l]) => h('option', { value: v, selected: String((rec[n.id] || {}).self ?? '') === v }, l)));
-    s.addEventListener('change', () => saveRec(n.id, { self: s.value === '' ? null : Number(s.value) }));
-    return s;
-  };
-  const rated = id => { const v = Number((rec[id] || {}).self); return Number.isInteger(v) && v >= 1 && v <= 10 ? v : null; };
-  // Copy a branch rating down to the rows inside it that have none yet. Rows you already rated stay.
-  const copyDown = (n, v) => run(() => db.putMany('progress', filesUnder(n.id, kidsNow()).filter(f => !rated(f.id))
-    .map(f => ({ ...base(f.id), self: v, updatedAt: new Date().toISOString() }))), 'copy rating');
   // A notes row: tick, code, title, own 1-10 rating, link, and a + that adds a row under it.
   const row = (n, depth = 0) => {
     const r = rec[n.id] || {}, fl = (r.flags || []).map(id => flags.find(f => f.id === id)).filter(Boolean);
@@ -228,7 +212,7 @@ export async function syllabus(root) {
       cb, h('code', {}, nodeCode(n) || '–'),
       h('span', { class: 'nm' }, nodeTitle(n), n.ref ? h('span', { class: 'mut', style: 'font-size:11px' }, '  ' + n.ref) : null,
         fl.map(f => h('span', { class: 'fl', style: `background:${f.color}` }, f.name)), h('span', { class: 'badge' }, n.status)),
-      selfPick(n), linkCell(n, r),
+      linkCell(n, r),
       h('button', { title: 'Add a subtopic under this row', onclick: () => { S.add = { kind: 'file', parent: n.id }; draw(); } }, '+'),
       h('button', { title: 'Comment, flags, status, title', onclick: () => { S.open.has(n.id) ? S.open.delete(n.id) : S.open.add(n.id); draw(); } }, '✎'),
       h('button', { title: 'Remove', onclick: () => remove(n) }, '✕'));
@@ -250,7 +234,6 @@ export async function syllabus(root) {
     }
     return h('div', {}, ...out);
   };
-  const roll = () => selfRollup(nodes, Object.values(rec));
   const renumber = () => {
     const ch = applyBlockCodes(nodes.filter(n => n.subject === S.subj), { force: true });
     if (!ch.length) { toast('Codes already follow the blocks.'); return; }
@@ -260,15 +243,10 @@ export async function syllabus(root) {
   const hdr = (n, sibs, depth = 0) => {
     const kids = kidsNow(), fs = filesUnder(n.id, kids), p = progress(fs, done), i = sibs.findIndex(x => x.id === n.id);
     const addKind = n.kind === 'topic' ? 'group' : 'file', addLabel = n.kind === 'topic' ? '+ Group' : n.kind === 'group' ? '+ File' : '+ Sub';
-    const rr = roll().get(n.id), own = rated(n.id), unrated = fs.filter(f => !rated(f.id));
     return h('div', { class: 'hdr ' + n.kind, style: depth ? `margin-left:${depth * 16}px` : '' },
       h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n),
           n.ref ? h('span', { class: 'mut', style: 'font-size:11px;font-weight:400' }, '  ' + n.ref) : null),
-        selfPick(n),
-        n.kind === 'group' && rr && rr.n ? h('span', { class: 'hc', title: `Average of ${rr.n} rated row(s) inside` }, `Ø ${+Number(rr.avg).toFixed(2)}/10`) : null,
         h('span', { class: 'hc' }, `${p.done} of ${p.total}`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, tosLabel(n)) : ''),
-        (rec[n.id] && rec[n.id].self) ? h('span', { class: 'selfb', title: `Your confidence: ${rec[n.id].self}/10` }, `${rec[n.id].self}/10`) : null,
-        own && unrated.length ? h('button', { title: `Copy ${own}/10 to the ${unrated.length} unrated row(s) inside`, onclick: () => copyDown(n, own) }, '↓ rating') : null,
         h('span', { class: 'hb' },
           h('button', { onclick: () => { S.add = { kind: addKind, parent: n.id }; draw(); }, title: addKind === 'group' ? 'Add a chapter' : 'Add a row under this one' }, addLabel),
           h('button', { onclick: () => move(n, sibs, -1), disabled: i <= 0, title: 'Move up' }, '↑'),
@@ -412,17 +390,30 @@ export async function settings(root) {
       await db.put('settings', { key: 'blocks', value: next });
     });
     nm.addEventListener('change', save); fr.addEventListener('change', save); to.addEventListener('change', save);
-    return h('div', { class: 'tool' }, nm, fr, h('span', { class: 'mut' }, 'to'), to);
+    return h('div', { class: 'tool' }, nm, fr, h('span', { class: 'mut' }, 'to'), to,
+      h('button', { onclick: guard(async () => { if (!confirm(`Remove block "${b.name}"?`)) return; const next = blocks.filter(x => x.id !== b.id); await db.put('settings', { key: 'blocks', value: next }); }) }, '×'));
   };
+  const addBlock = guard(async () => {
+    const next = [...blocks, { id: 'b' + Date.now().toString(36), name: 'New block', from: '', to: '' }];
+    await db.put('settings', { key: 'blocks', value: next });
+  });
   const blocksPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study blocks'),
-    h('div', { class: 'mut' }, 'Four phases that replace the per-subject target dates. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one.'),
-    blocks.map(blockRow));
+    h('div', { class: 'mut' }, 'Phases of your review year. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one. Add or remove blocks as your plan changes; nothing is forced.'),
+    blocks.map(blockRow),
+    h('div', { class: 'tool' }, h('button', { onclick: addBlock }, '+ Add block')));
+  const examDate = ((await db.get('settings', 'exam')) || {}).date || '';
+  const examIn = h('input', { type: 'date', value: examDate, 'aria-label': 'CPALE exam date' });
+  examIn.addEventListener('change', guard(async () => { await db.put('settings', { key: 'exam', date: examIn.value }); }));
+  const examPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'CPALE exam date'),
+    h('div', { class: 'tool' }, h('label', {}, 'Exam date', examIn)),
+    h('div', { class: 'mut' }, 'Drives the countdown on the Command Center and the Calendar.'));
   root.append(h('h1', {}, 'Settings'),
     h('div', { class: 'panel' }, h('h2', {}, 'Storage'),
       h('div', {}, `App version: ${APP_VERSION}`), h('div', {}, `Database schema version: ${meta.schemaVersion ?? '?'}`),
       h('div', {}, `Persistent storage: ${persisted ? 'granted' : 'not granted (the browser may still clear data; export backups regularly)'}`),
       h('div', { class: 'tool' }, h('button', { onclick: doExport }, 'Export data to JSON'), h('span', { class: 'mut' }, 'Full backup. Restore, CSV exports and reset are under Data Management.'))),
     blocksPanel,
+    examPanel,
     goalsPanel,
     pwaPanel(),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Flags'), flags.map(flagRow),

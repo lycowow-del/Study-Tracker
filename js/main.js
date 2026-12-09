@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import { h, toast, report } from './ui.js';
-import { syllabus, settings } from './views.js';
+import { syllabus, settings, personal } from './views.js';
 import { dashboardPage } from './dashboard.js';
 import { screening } from './screening.js';
 import { assessments } from './assessments.js';
@@ -16,10 +16,11 @@ import { registerPwa, initOffline } from './pwa.js';
 // Groups keep the three parts of Tickmark apart, so Integ does not read as a CPALE page.
 // Study and Tasks are shared by both trackers, so they have their own group.
 const GROUPS = [
-  ['CPALE', [['dashboard','Overview',dashboardPage],['syllabus','Syllabus',syllabus],['planner','Planner',plannerPage],['calendar','Calendar',calendarPage]]],
-  ['RESULTS', [['screening','Screening',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
-  ['INTEG', [['integ','Integ',integPage]]],
-  ['SHARED', [['study','Study',studyPage],['tasks','Tasks',tasksPage]]],
+  ['WORKSPACE', [['study','Study',studyPage],['tasks','Tasks',tasksPage],['calendar','Calendar',calendarPage]]],
+  ['INTEG', [['integ','INTEG',integPage]]],
+  ['CPALE', [['dashboard','Overview',dashboardPage],['syllabus','Syllabus',syllabus],['planner','Planner',plannerPage]]],
+  ['PERSONAL', [['personal','Personal',personal]]],
+  ['RESULTS', [['screening','Rate',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
   ['SETTINGS', [['settings','Settings',settings]]]
 ];
 const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt]];

@@ -1,7 +1,7 @@
 // Pure shared-task logic (no DOM or IndexedDB). Release B of Phase 3.5.
 // One task record feeds the to-do list, the calendar and the planner.
 import { isDate } from './sprint2.js';
-export const KIND_NAMES = { cpale: 'CPALE', integ: 'Integ', personal: 'Personal' };
+export const KIND_NAMES = { cpale: 'CPALE', integ: 'INTEG', personal: 'Personal' };
 export const KINDS = Object.keys(KIND_NAMES);
 export const VIEWS = [['open', 'Open'], ['today', 'Today'], ['overdue', 'Overdue'], ['done', 'Done'], ['all', 'All']];
 export function normTask(t, id = '') {

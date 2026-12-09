@@ -1,0 +1,155 @@
+# Tickmark — Phase 3.8.0 panel re-assessment
+
+Date: 2026-12-09. Purpose: review both panels before a third window is added.
+Frame: Tickmark is a **personal productivity/tracker app with built-in analytics**.
+Inputs go in, numbers come out, and the same hour cannot be spent twice.
+
+Model to keep in mind:
+
+```
+INPUTS                        ENGINES                     OUTPUTS
+Syllabus (what to learn)      Analytics (how strong)      Today / Overview
+Assessments (what you scored) Grade (Integ)               Calendar
+Classes + term (busy time)    Planner (what to do next)   Integ planner
+Tasks (what to do)            Study log (what you did)
+```
+
+Rule for this audit: if two pages show the same number or edit the same field,
+one of them owns it and the other only reads it.
+
+---
+
+## 1. One line per page — CPALE panel
+
+| # | Page | One line |
+|---|------|----------|
+| 1 | Overview (Command Center) | Today's screen: countdown, study time vs plan, readiness per subject, next actions, weakest subtopics, recent results. |
+| 2 | Syllabus | The source list: topics, subtopics, ticks, 1–10 rating, notes link, comments, flags, exam weight. |
+| 3 | Planner | Turns availability and study blocks into dated work per subtopic; saves the plan; shows missed work. |
+| 4 | Calendar | One timeline of study blocks, classes, tasks and the exam countdown, with filters. |
+| 5 | Screening | Fast 1–10 self-rating per subtopic; feeds Analytics as light evidence. |
+| 6 | Assessment History | Logs a result with per-subtopic breakdown, mistakes, expected vs actual, attempt number. |
+| 7 | Analytics | The read-out: readiness, weak areas, hours, accuracy, every subtopic. |
+| 8 | Settings | Storage, flags, removed items, analytics knobs, screening cut-offs, study goals, study blocks, error log. |
+| 9 | Assessment types (hidden) | Names and entry mode for each kind of practice work. |
+| 10 | Data Management (hidden) | Backup, export, restore, danger zone. |
+
+## 2. One line per page — Integ panel
+
+| # | Page | One line |
+|---|------|----------|
+| 11 | Integ · Grade calculator | Components, weights, cut-off, transmutation, what-if target, fill-from average. |
+| 12 | Integ · Results | Integ-only results with an average per result type. |
+| 13 | Integ · Class schedule | Weekly classes plus term dates, and hours per subject per week. |
+| 14 | Integ · Week | Seven days: classes, free hours, Integ tasks due. |
+| 15 | Tasks (shared) | One to-do list for CPALE, Integ and personal work. |
+
+---
+
+## 3. Overlaps — the same job in two places
+
+1. **Results exist in three views.** Assessment History, Integ Results and Overview
+   "Recent results" all read the `assessments` store. Three tables, three code paths.
+2. **Calendar and Planner both put study on a day.** Calendar shows it, Planner edits it.
+   Two pages, one job, and the user must jump between them.
+3. **Integ Week and Planner both compute free time after classes.** Week has no save;
+   Planner saves. Same `freeHours` function, two screens.
+4. **Study link lives in two places.** Syllabus row link and the old Coursework link
+   (Coursework is gone, but the Syllabus link and the Study session note are still separate).
+5. **Classes appear twice.** Class schedule lists them; Calendar also shows them.
+6. **"What to study next" is answered three times.** Overview "Next actions",
+   Planner "suggested", Analytics "start with".
+7. **Two ways to set weekly hours.** Settings "Study goals (weekly minutes per subject)"
+   and the Planner availability hours.
+8. **Two naming systems for work type.** Settings "Assessment types" and Integ "grade components"
+   describe the same thing (quizzes, departmentals, mock boards) and are not linked.
+9. **Rating in two inputs.** Screening table and the Syllabus row rating. Both write the same field.
+
+## 4. Duplicates — worth deleting, not merging
+
+- The **Integ Results table** duplicates the Assessment History table. It is a filter plus an
+  average. Recommendation: keep the *view* (it feeds the grade), remove the *second table code*.
+  One table component, a `track` preset, and an averages strip.
+- **Overview "Recent results"** duplicates a list you can get in Results. Keep it, but cap it at
+  three rows and call it a digest. It is not a second page.
+- **Integ Week** will be replaced by the Integ planner in 3.8.3. Do not improve it now.
+- **`views.js` placeholder dashboard export** is dead code from the sprint days. Remove it.
+
+## 5. Synergies — already working, use them more
+
+- The `track` field (`cpale` / `integ`) already unifies results and study sessions. Every new
+  view should be a **scope filter** on the same data, not a new store.
+- Grade "Fill from" already links Results to the grade. Keep that direction only: results flow
+  into the grade, never back.
+- `freeHours` and `classHoursOn` are already shared by the Planner and Integ Week. One engine,
+  two callers.
+- The shared 1–10 rating means Screening is the fast input and Analytics the output. Do not add
+  a third rating in the third window.
+- `classEntries` already puts classes on the Calendar. Reuse it for the Integ month view.
+
+## 6. Redundancies — the confusing ones
+
+- Three weekly/calendar surfaces (Calendar, Integ Week, Class schedule) plus the planned master
+  calendar makes four. This is the main source of confusion.
+- Two planners (CPALE, Integ) plus the weekly view makes three places to look for "what now".
+- Two to-do surfaces: Tasks page and the Week tab's task form.
+
+---
+
+## 7. Move / Merge / Go
+
+### Move
+- **Calendar → SHARED.** It already shows classes and tasks for both sides, so it is not a CPALE page.
+- **Settings › Study goals → Planner.** Weekly minutes are a planning input; they belong where the plan is built.
+- **Settings › Assessment types → the assessment form.** Manage types where you use them; the hidden page stays as the editor.
+- **Screening → rename to "Rate".** "Screening" is jargon; the page is a rating sheet.
+
+### Merge
+- **Planner + Calendar → one page with two tabs (Plan | Timeline).** Same data, one place to edit and see.
+- **One results table** with a scope switch (CPALE · Integ · All) plus an averages strip for Integ. Kills the second code path and the "where do I log this" question.
+- **One hour engine**: Settings goals, Planner availability, class hours and the Integ allocation become fields of one config, shown on one panel.
+- **One work-type list**: assessment types and grade components point at the same list, so "Quizzes" means one thing everywhere.
+
+### Go
+- **Integ Week tab**, after the Integ planner exists (3.8.3).
+- **The second results table** (keep the Integ averages strip).
+- **`views.js` placeholder dashboard export.**
+- The "add an Integ task" form inside Week (the to-do list in 3.8.1 owns it).
+
+### Keep as is
+- Study page (focus timer, log, heatmap). It is the only place that records real time.
+- Syllabus (the source of truth), Screening (fast input), Analytics (the read-out).
+- Data Management and Settings storage tools. They are boring and they work.
+- Tasks page. It is the shared to-do and stays.
+
+---
+
+## 8. The third window must not add confusion
+
+Three calendars and three planners is too many. The fix is not fewer pages, it is **one component
+with a scope**:
+
+- Build **one month grid** and **one planner engine**.
+- Each page is a saved scope: `CPALE`, `Integ`, `All`.
+- CPALE Calendar = scope CPALE. Integ Calendar = scope Integ. Master Calendar = scope All.
+- Same for the planner: scope decides which subjects and which hours it may use.
+
+Then "a separate calendar for Integ" costs a filter, not a second implementation, and the master
+calendar is free. This also protects the shared hour budget: one engine plans, so one engine can
+refuse to plan the same hour twice.
+
+## 9. Recommended order
+
+1. **3.8.0 fixes** (this audit's Move/Merge/Go list). No new features. One release, mostly moves and renames.
+2. **3.8.1 Integ to-do list** (reads `tasks`, kind `integ`).
+3. **3.8.2 Integ month calendar**, Notion style: count in the cell, click for the day, assessment
+   events with a "scheduled / scored" state, Unscheduled strip.
+4. **3.8.3 Integ planner**, Integ allocation first, CPALE floor second, Auto or Manual hours.
+5. **3.6 master calendar** (scope All) + journal + mood. Only new things here, nothing rebuilt.
+
+## 10. Open questions for the user
+
+1. Rename "Screening" to "Rate"? It is clearer, but it is a rename you will see everywhere.
+2. Merge Planner and Calendar into one page with two tabs? This is the biggest change in 3.8.0.
+3. Move Calendar to SHARED, so CPALE has no calendar of its own?
+4. Keep the Integ Results tab as a page, or make it a preset inside one shared Results page?

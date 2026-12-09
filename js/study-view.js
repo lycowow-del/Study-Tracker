@@ -15,7 +15,8 @@ let heatMonth = new Date();
 export async function studyPage(root) {
   let nodes, sessions, timer, removed = false, showAll = false, trackView = '';
   const initialSubject = SUBJECTS.includes(param('subj')) ? param('subj') : getSubj();
-  const form = { date: localISO(), subject: initialSubject, track: 'cpale', minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: '' };
+  const initialTrack = ['cpale', 'integ'].includes(param('track')) ? param('track') : 'cpale';
+  const form = { date: localISO(), subject: initialSubject, track: initialTrack, minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: param('note') || param('title') || '' };
   const load = async () => { nodes = await db.all('nodes'); sessions = await db.all('sessions'); timer = await db.get('settings', 'timer'); };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const nodeName = id => (nodes.find(n => n.id === id) || {}).name || '';
@@ -62,7 +63,7 @@ export async function studyPage(root) {
           h('p', {}, timer ? [trackLabel(timer.track), timer.subject, nodeName(timer.gid), timer.activity].filter(Boolean).join(' · ') : 'Choose what you are working on, then start the clock.')),
         h('div', { class: 'planner-timer-display' }, clock, h('span', {}, 'Elapsed time'), h('button', { onclick: timer ? stop : start }, timer ? 'Stop and save session' : 'Start focus session'))),
       h('div', { class: 'planner-fields study-setup' },
-        h('label', {}, 'Track', pick('track', [['cpale', 'CPALE'], ['integ', 'Integ']], null, 'Track')),
+        h('label', {}, 'Track', pick('track', [['cpale', 'CPALE'], ['integ', 'INTEG']], null, 'Track')),
         h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { form.gid = ''; setSubj(form.subject); draw(); }, 'Subject')),
         h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, g.group.name])], null, 'Topic')),
         h('label', {}, 'What are you doing?', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]), null, 'Activity')),

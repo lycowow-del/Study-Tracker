@@ -73,7 +73,7 @@ export async function integPage(root) {
     const base = h('input', { type: 'number', min: 0, max: 99, step: 1, value: cfg.base, 'aria-label': 'Transmutation base grade' });
     base.addEventListener('change', () => save({ ...cfg, base: Math.min(99, Math.max(0, Number(base.value) || 0)) }));
     return h('section', { class: 'panel' },
-      h('div', { class: 'hrow1', style: 'justify-content:space-between;margin:0 0 8px' }, h('h2', {}, 'Integ grade · ' + S.subj), h('span', { class: 'mut' }, 'Editable rules')),
+      h('div', { class: 'hrow1', style: 'justify-content:space-between;margin:0 0 8px' }, h('h2', {}, 'INTEG grade · ' + S.subj), h('span', { class: 'mut' }, 'Editable rules')),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'Set the components and weights your Integ course uses. A blank score is work you have not done yet, and the what-if target uses it. "Fill from" takes the average of the Integ results you logged for that type; type a score to override it, or clear the box to go back to the average.'),
       h('div', { class: 'table-scroll' }, table),
       h('div', { class: 'integ-actions' }, h('button', { onclick: () => save({ ...cfg, components: [...cfg.components, { id: uid(), name: 'New component', weight: 0, score: null, srcTypeId: '' }] }) }, '+ Add component')),
@@ -101,7 +101,7 @@ export async function integPage(root) {
         h('td', {}, a.attemptKind === 'repeat' ? `Repeat #${a.attemptNo}` : 'First'),
         h('td', {}, a.score == null ? '–' : fmt(a.score) + '%'))));
     return h('section', { class: 'panel' },
-      h('h2', {}, 'Integ results · ' + S.subj),
+      h('h2', {}, 'INTEG results · ' + S.subj),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'Only results you logged with the Integ track are here. They are also stored once, so the same row shows in Assessment History and feeds the grade calculator.'),
       h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: newLink }, '+ Log an Integ result'), h('a', { class: 'btnlink', href: '#/assessments' }, 'Assessment History'), h('span', { class: 'mut' }, `${list.length} result(s)`)),
       list.length ? h('div', { class: 'table-scroll' }, tbl) : h('p', { class: 'mut' }, 'No Integ results yet. Log one to start the average for each component.'),
@@ -162,7 +162,7 @@ export async function integPage(root) {
       run(() => db.put('tasks', normTask({ ...f, title: t, due: due.value, kind: 'integ', id: uid(), createdAt: new Date().toISOString() })), 'add integ task');
     };
     return h('section', { class: 'panel' },
-      h('h2', {}, 'Integ week'),
+      h('h2', {}, 'INTEG week'),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. The rest is free hours for Integ work. Tasks are shared with the Tasks page and the Calendar.'),
       h('div', { class: 'planner-fields' }, title, subj, due, h('button', { onclick: add }, '+ Add Integ task')),
       h('div', { class: 'integ-week' }, ...days.map(date => {
@@ -182,7 +182,7 @@ export async function integPage(root) {
 
   const draw = () => {
     root.replaceChildren(...[
-      h('header', { class: 'planner-header' }, h('h1', {}, 'Integ'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Shares the study data with the CPALE tracker.')),
+      h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Shares the study data with the CPALE tracker.')),
       h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
       ['grades', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
       S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : S.tab === 'classes' ? classPanel() : weekPanel()

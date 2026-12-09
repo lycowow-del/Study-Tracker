@@ -2,7 +2,7 @@
 // Pure logic (no DOM or IndexedDB) so it can be tested in Node.
 // An entry without a track is CPALE, so older records and backups stay valid.
 export const TRACKS = ['cpale', 'integ'];
-export const TRACK_NAMES = { cpale: 'CPALE', integ: 'Integ' };
+export const TRACK_NAMES = { cpale: 'CPALE', integ: 'INTEG' };
 export const normTrack = v => (String(v || '').toLowerCase() === 'integ' ? 'integ' : 'cpale');
 export const trackOf = r => normTrack(r && r.track);
 export const trackLabel = t => TRACK_NAMES[normTrack(t)];

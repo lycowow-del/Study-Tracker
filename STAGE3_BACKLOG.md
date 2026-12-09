@@ -94,12 +94,79 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [x] Coursework tab removed. The `coursework` store and its data stay, and backups still include it.
 - [x] Analytics counts every result, Integ included (user decision). The Track field can split the view later with no migration.
 
-## Phase 3.6 — Third window: overall calendar, journal, mood
-- [ ] Overall calendar that mixes CPALE blocks, coursework, and personal events.
+## Phase 3.6 — Third window: master calendar, journal, mood
+- [ ] Master calendar (the 3rd separate part) that mixes CPALE blocks, Integ calendar items, and personal events.
 - [ ] Add custom events; link changes to Google Calendar.
 - [ ] Journal.
 - [ ] Mood tracker.
 - [ ] Other recommended features after review.
+
+## Phase 3.8.0 — Re-assess the two panels before adding a third (do this first)
+User, 2026-12-09: the design is getting confusing, so review the CPALE side and the Integ side before the third window.
+- [ ] Walk through every CPALE page and write down what it is for, in one line each.
+- [ ] Walk through every Integ page and do the same.
+- [ ] Find the overlaps: shared tasks, shared calendar, shared rating, shared study hours, results in two places.
+- [ ] Find the duplicates: the same field or number shown on two pages.
+- [ ] Decide what moves, what merges, what goes. No new features in this step.
+- [ ] Check the sidebar after the changes: CPALE, RESULTS, INTEG, SHARED, SETTINGS still make sense.
+- [x] Audit written: see `STAGE3_AUDIT.md` (one line per page, overlaps, duplicates, synergies, redundancies, and the move/merge/go list).
+- [ ] Decide the four questions at the end of the audit, then do the moves and merges as 3.8.0 fixes.
+- [ ] Then build 3.8 with a clear map of both panels.
+
+## Phase 3.8 — Integ gets its own calendar and planner (user priority, 2026-12-09)
+Reason: university (Integ) performance is the first priority. CPALE comes after it in the day, not before.
+
+Locked hour rule (user, 2026-12-09): weekly hours = **classes + Integ allocation**. Whatever is left after both goes to CPALE. So Integ is filled first and CPALE takes the remainder, because the university comes first.
+- Classes are fixed busy time and are not study time.
+- The Integ allocation is the time the Integ planner hands out for Integ subjects.
+- The CPALE planner only sees what remains. It never plans over class time or over an Integ block.
+- One database and one shared budget. The views differ; the hours are one pool.
+
+### 3.8.1 Integ to-do list (inside the Integ page)
+- [ ] An Integ-only to-do list on the Integ page. It reads the shared `tasks` store with `kind: 'integ'`.
+- [ ] Add, tick and remove a task without leaving Integ.
+- [ ] Group by due date: Overdue, Today, This week, Later.
+- [ ] Keep the shared Tasks page as the combined view. One store, two views. No second copy of the data.
+
+### 3.8.2 Integ calendar (upcoming work and deadlines)
+- [ ] A month view inside Integ, separate from the CPALE Calendar.
+- [ ] Look: a normal month grid (weeks as rows, days as cells) with a count in the cell ("3 tasks"), like Notion Calendar. Click a day to see its full list.
+- [ ] The to-do list and the calendar are two views of one `tasks` store. A tick on the calendar is the same tick as on the list.
+- [ ] **Assessments are events, not tasks** (user, 2026-12-09). A quiz or any university assessment is a dated event with its subject, type and track. You log the performance on the event, and it goes to the Results tab, which feeds the grade calculator.
+- [ ] Calendar events come from `assessments` (`track: integ`), plus class times and Integ deadlines. Work you tick by hand stays in `tasks`.
+- [ ] Clicking an assessment event opens it: type the score if it is done, or leave it as an upcoming deadline.
+- [ ] Two states on an assessment (user decision, 2026-12-09): **scheduled** (date, subject, type, no score) and **scored**. The calendar shows both. Results and the grade calculator use scored ones only, so an upcoming quiz never counts as zero.
+- [ ] Undated tasks sit in an **Unscheduled** strip next to the month, not in a day cell.
+- [ ] Shows: class times, Integ deadlines, class deadlines (quiz, departmentals, mock boards), exam dates, and term dates.
+- [ ] Default filter is Integ only. A CPALE switch exists but is not the default.
+- [ ] Reads the same `tasks`, `classes`, `integ` and `assessments` stores. Track `integ` decides what shows.
+- [ ] Link to the master calendar in Phase 3.6. The master calendar stays the only page that mixes both.
+
+### 3.8.3 Integ planner (set study time by availability)
+- [ ] A planner inside Integ that fills the free hours left after classes.
+- [ ] Rules: classes are fixed busy time. Integ gets its allocation first, then CPALE takes the remainder.
+- [ ] User sets the order (for example FAR, then AFAR, then RFBT ...) or lets the app rank by the weakest result in Integ Results.
+- [ ] Shows what subject to study, on which day, for how long. Rounds to whole minutes.
+- [ ] A week view and a 2-week view, the same horizon as the CPALE planner.
+- [ ] CPALE planner keeps its own plan. The two plans must not claim the same hour twice: a shared "planned hours" check blocks an overlap.
+
+#### CPALE minimum (user decision, 2026-12-09)
+CPALE keeps a floor, so the boards are never pushed to zero when Integ work expands.
+- [ ] A **minimum CPALE time** setting: hours per day and hours per week. Both editable.
+- [ ] A sensible default on first run (suggest 1 h/day, 5 h/week), clearly marked as editable.
+- [ ] Two modes: **Auto** (the app splits free hours: CPALE floor first, then Integ takes the rest up to its share) and **Manual** (you type the hours for each side yourself).
+- [ ] Show the split before saving: available − classes = free; then CPALE minimum, Integ allocation, leftover/unallocated.
+- [ ] If the minimum plus the Integ allocation is more than the free hours, warn and ask which side to cut. Never silently break the floor.
+- [ ] The floor is a target, not a lock: classes and real life can push it, and the week view then shows the shortfall honestly.
+
+### 3.8.4 Shared calendar rule after 3.8
+- [ ] CPALE Calendar shows CPALE items by default, with an Integ switch.
+- [ ] Integ Calendar shows Integ items by default, with a CPALE switch.
+- [ ] Master Calendar (3.6) shows everything.
+
+### Open questions for 3.8
+- [ ] Does an Integ plan hour also count as CPALE study in Analytics, or only as Integ study?
+- [ ] How is the Integ share set when not manual: a fixed number of hours per week, a percentage of free hours, or the time needed for the next Integ deadline?
 
 ## Phase 3.7 — Testbank (needs Gemini API key and a service decision)
 - [ ] Upload a test file.

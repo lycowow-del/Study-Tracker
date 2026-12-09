@@ -41,7 +41,7 @@ export async function tasksPage(root) {
         h('td', {}, box), h('td', {}, t.title), h('td', { class: 'mut' }, t.subject || '–'),
         h('td', {}, h('span', { class: 'task-kind kind-' + t.kind }, KIND_NAMES[t.kind])),
         h('td', { class: 'mut' }, t.due ? dateLabel(t.due) : '–'), h('td', { class: 'mut' }, dur(t.minutes)),
-        h('td', {}, h('button', { 'aria-label': 'Remove task', onclick: () => { if (confirm(`Remove "${t.title}"?`)) run(() => db.del('tasks', t.id), 'remove task'); } }, '×')));
+        h('td', {}, h('a', { class: 'btnlink', href: `#/study?track=${t.kind === 'integ' ? 'integ' : 'cpale'}&subj=${encodeURIComponent(t.subject || '')}&note=${encodeURIComponent(t.title)}` }, '▶ Focus'), ' ', h('button', { 'aria-label': 'Remove task', onclick: () => { if (confirm(`Remove "${t.title}"?`)) run(() => db.del('tasks', t.id), 'remove task'); } }, '×')));
     });
     root.replaceChildren(
       h('header', { class: 'planner-header' }, h('h1', {}, 'Tasks'), h('p', {}, 'One list for CPALE, Integ and personal work. The calendar and the planner read the same tasks.')),

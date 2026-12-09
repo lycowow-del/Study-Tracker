@@ -1,10 +1,9 @@
 // Sprint 2 pure logic (no DOM, no IndexedDB) so it can be tested in Node.
 // E8 four study blocks, E7 the 1-10 self-rating, E17 the workbook's TOS weights.
 export const DEFAULT_BLOCKS = [
-  { id: 'b-completion', name: 'Completion', from: '', to: '' },
-  { id: 'b-mastery', name: 'Mastery', from: '', to: '' },
-  { id: 'b-preweek', name: 'Pre-week', from: '', to: '' },
-  { id: 'b-final', name: 'Final week', from: '', to: '' }];
+  { id: 'b-sem-early', name: '2nd Sem & Early Access', from: '', to: '' },
+  { id: 'b-early-f2f', name: 'Early Access + F2F Overlap', from: '', to: '' },
+  { id: 'b-f2f', name: 'F2F Review', from: '', to: '' }];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 // A real calendar date: the pattern alone would accept 2026-13-01.
 export const isDate = s => {
@@ -14,13 +13,20 @@ export const isDate = s => {
 };
 // Always the four blocks in order, keeping whatever dates have been saved (edits never drop a block).
 export function normBlocks(list) {
-  const saved = Array.isArray(list) ? list.filter(b => b && b.id) : [];
-  return DEFAULT_BLOCKS.map(d => ({ ...d, ...(saved.find(b => b.id === d.id) || {}) }));
+  const saved = Array.isArray(list) ? list.filter(b => b && (b.id || b.name)) : [];
+  // Keep whatever the user saved (added/renamed/removed blocks) so nothing is lost.
+  // Only a fresh profile gets the phase defaults.
+  if (saved.length) return saved.map((b, i) => {
+    const def = DEFAULT_BLOCKS.find(d => d.id === (b && b.id));
+    return { id: String((b && b.id) || 'b' + i), name: String((b && b.name) || (def && def.name) || ('Block ' + (i + 1))), from: isDate(b && b.from) ? b.from : '', to: isDate(b && b.to) ? b.to : '' };
+  });
+  return DEFAULT_BLOCKS.map(d => ({ ...d }));
 }
 export function validateBlocks(list) {
-  for (const b of normBlocks(list)) {
-    if ((b.from && !isDate(b.from)) || (b.to && !isDate(b.to))) return { ok: false, msg: `"${b.name}": enter a valid date.` };
-    if (b.from && b.to && b.to < b.from) return { ok: false, msg: `"${b.name}": the end date is before the start date.` };
+  for (const b of (Array.isArray(list) ? list : [])) {
+    const name = (b && b.name) || 'Block';
+    if ((b && b.from && !isDate(b.from)) || (b && b.to && !isDate(b.to))) return { ok: false, msg: `"${name}": enter a valid date.` };
+    if (b && b.from && b.to && b.to < b.from) return { ok: false, msg: `"${name}": the end date is before the start date.` };
   }
   return { ok: true };
 }

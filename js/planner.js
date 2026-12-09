@@ -3,7 +3,7 @@ import { tosFactor } from './sprint2.js';
 import { hoursOf } from './integ.js';
 export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
 // hours[getDay()]: index 0 = Sunday. Defaults are placeholders inside your stated 2-4 hours on weekdays; weekends are editable.
-export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3 };
+export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3, cpaleFloor: 1.5, integBudget: 2, integOverrides: {} };
 const DAY = 864e5;
 export const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const weekdayOf = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
@@ -16,6 +16,14 @@ export function classHoursOn(date, classes = [], term = null) {
   return classes.filter(c => Number(c.day) === day).reduce((a, c) => a + hoursOf(c), 0);
 }
 export const freeHours = (cfg, date, classes = [], term = null) => Math.max(0, (cfg.hours[weekdayOf(date)] || 0) - classHoursOn(date, classes, term));
+// Integ's share for a given day, with a per-week override (keyed by the Monday of that week).
+export const integBudgetFor = (cfg, date) => {
+  const mon = mondayOf(date);
+  const o = cfg && cfg.integOverrides && cfg.integOverrides[mon];
+  return Number.isFinite(Number(o)) ? Number(o) : (Number(cfg && cfg.integBudget) || 0);
+};
+// What the CPALE planner may use: free hours minus Integ's share, never below zero.
+export const cpaleFreeHours = (cfg, date, classes = [], term = null) => Math.max(0, freeHours(cfg, date, classes, term) - integBudgetFor(cfg, date));
 // Weight of a subtopic = (Strong cut-off - score) x counted notes files x exam weight (E17: the sheet's
 // TOS weight, or 1 where a sheet has none). Unknown score is treated as the Weak cut-off.
 export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size * tosFactor(t);
@@ -31,7 +39,7 @@ export function split(units, weights) {
 export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null }) {
   const days = [];
   for (let i = 0; i < horizon; i++) {
-    const date = addDays(start, i), free = freeHours(cfg, date, classes, term);
+    const date = addDays(start, i), free = cpaleFreeHours(cfg, date, classes, term);
     if (free > 0) days.push({ date, hours: free, classMin: classHoursOn(date, classes, term) * 60 });
   }
   const subs = subjects.map(s => ({ ...s, ws: s.topics.map(t => ({ t, w: topicWeight(t, cS) })).filter(x => x.w > 0) })).filter(s => s.ws.length);
