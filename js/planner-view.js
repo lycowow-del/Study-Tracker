@@ -8,12 +8,13 @@ const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 6
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
 
 export async function plannerPage(root) {
-  const S = { preview: null, removed: false, form: null, view: 'plan' };
+  const S = { preview: null, removed: false, form: null, view: 'plan', horizon: 7 };
   let d;
   const today = () => localISO();
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), prog: await db.all('progress'),
-      types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan') };
+      types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'),
+      classes: await db.all('classes'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' } };
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const P = (title, ...k) => h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, title), ...k);
@@ -48,33 +49,38 @@ export async function plannerPage(root) {
         h('label', { class: 'field' }, h('span', {}, 'Days per subject block'), num(cfg.blockDays, 1, 14, true, v => save({ blockDays: v }), 'Block days', 'days')),
         h('label', { class: 'field' }, h('span', {}, 'Spaced-review minutes a day'), num(cfg.reviewMinutes, 0, 240, true, v => save({ reviewMinutes: v }), 'Review minutes', 'min')),
         h('label', { class: 'field' }, h('span', {}, 'Focus subtopics a day'), num(cfg.focus, 1, 8, true, v => save({ focus: v }), 'Focus subtopics'))),
-      h('div', { class: 'mut', style: 'margin-top:12px' }, 'Defaults are placeholders: weekdays 3 h, Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'));
+      h('div', { class: 'mut', style: 'margin-top:12px' }, 'Defaults are placeholders: weekdays 3 h, Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'),
+      h('div', { class: 'mut', style: 'margin-top:6px' }, 'Classes from Integ reduce these hours. The plan uses only the free hours after classes, inside the class term.'));
   };
 
+  const horizonToggle = () => h('div', { class: 'tool' },
+    h('button', { class: S.horizon === 7 ? 'on' : '', onclick: () => { S.horizon = 7; draw(); } }, '7 days'),
+    h('button', { class: S.horizon === 14 ? 'on' : '', onclick: () => { S.horizon = 14; draw(); } }, '2 weeks'));
   const weekPanel = () => {
-    const ws = weekSummary({ today: today(), cfg: d.cfg, sessions: d.sessions, plan: d.plan });
-    return P(`This week (from ${ws.monday})`, h('div', {}, `Logged ${hrs(ws.actual)} of ${hrs(ws.target)} capacity · planned ${hrs(ws.planned)}`),
-      h('table', {}, h('tr', {}, ['Day', 'Available', 'Planned', 'Done (ticked)', 'Logged', 'Status'].map(x => h('th', {}, x))),
-        ws.rows.map(r => h('tr', {}, h('td', {}, `${DOW[new Date(r.date + 'T00:00:00Z').getUTCDay()]} ${r.date.slice(5)}`), h('td', {}, hrs(r.avail)), h('td', {}, r.planned ? hrs(r.planned) : '–'), h('td', {}, r.planned ? hrs(r.doneMin) : '–'), h('td', {}, r.actual ? hrs(r.actual) : '–'),
+    const ws = weekSummary({ today: today(), cfg: d.cfg, sessions: d.sessions, plan: d.plan, classes: d.classes, term: d.term, horizon: S.horizon });
+    return P(`Next ${S.horizon} days (from ${ws.monday})`, horizonToggle(),
+      h('div', {}, `Logged ${hrs(ws.actual)} of ${hrs(ws.target)} free hours · classes ${hrs(ws.classes)} · planned ${hrs(ws.planned)}`),
+      h('table', {}, h('tr', {}, ['Day', 'Class', 'Free', 'Planned', 'Done (ticked)', 'Logged', 'Status'].map(x => h('th', {}, x))),
+        ws.rows.map(r => h('tr', {}, h('td', {}, `${DOW[new Date(r.date + 'T00:00:00Z').getUTCDay()]} ${r.date.slice(5)}`), h('td', {}, r.classMin ? hrs(r.classMin) : '–'), h('td', {}, hrs(r.avail)), h('td', {}, r.planned ? hrs(r.planned) : '–'), h('td', {}, r.planned ? hrs(r.doneMin) : '–'), h('td', {}, r.actual ? hrs(r.actual) : '–'),
           h('td', { style: r.status === 'missed' ? 'color:var(--err)' : r.status === 'done' ? 'color:var(--ac)' : '' }, STAT[r.status])))),
-      h('div', { class: 'mut' }, 'Logged = study-log sessions that day. Done = plan items you ticked. Status compares ticked plan minutes with planned minutes; past days with unfinished items show as missed.'));
+      h('div', { class: 'mut' }, 'Free = your available hours minus classes. Logged = study-log sessions that day. Done = plan items you ticked. Past days with unfinished items show as missed.'));
   };
 
   const planPanel = () => {
     const t = today(), upcoming = d.plan.filter(p => p.date >= t).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)), missed = missedItems(d.plan, t).sort((a, b) => a.date.localeCompare(b.date));
-    const suggest = () => { const { subjects, due } = subjectData(); S.preview = generatePlan({ start: t, cfg: d.cfg, subjects, due, cS: d.cS }); draw(); };
+    const suggest = () => { const { subjects, due } = subjectData(); S.preview = generatePlan({ start: t, horizon: S.horizon, cfg: d.cfg, subjects, due, cS: d.cS, classes: d.classes, term: d.term }); draw(); };
     const accept = () => { const { remove, add } = mergePlan(d.plan, planItems(S.preview.days, new Date().toISOString()), t); run(async () => { for (const p of remove) await db.del('plan', p.id); await db.putMany('plan', add); S.preview = null; toast('Plan saved'); }, 'save plan'); };
     const item = p => { const c = h('input', { type: 'checkbox', 'aria-label': 'Done' }); c.checked = p.done; c.addEventListener('change', () => run(() => db.put('plan', { ...p, done: c.checked }), 'plan item'));
       return h('div', { class: 'frow', style: 'align-items:center' }, c, h('span', {}, `${p.date.slice(5)} · ${p.subject} · ${p.name} · ${p.minutes} min · ${p.label}`), h('a', { class:'btnlink', href:`#/study?subj=${encodeURIComponent(p.subject)}&gid=${encodeURIComponent(p.gid || '')}` }, 'Start study'), h('button', { onclick: () => run(() => db.del('plan', p.id), 'remove plan item') }, '✕')); };
     const pv = S.preview;
-    return P('Plan', h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: suggest }, upcoming.length ? 'Re-plan from today' : 'Suggest a plan for the next 7 days'), h('span', { class: 'mut' }, 'Saving replaces only future unfinished items. Past and ticked items are kept.')),
+    return P('Plan', horizonToggle(), h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: suggest }, upcoming.length ? 'Re-plan from today' : `Suggest a plan for the next ${S.horizon} days`), h('span', { class: 'mut' }, 'Saving replaces only future unfinished items. Past and ticked items are kept.')),
       pv ? h('div', { class: 'panel', style: 'margin-bottom:8px' }, h('h2', {}, 'Suggested plan (not saved yet)'),
-        pv.days.length ? [...pv.days.map(day => h('div', { style: 'margin:6px 0' }, h('b', {}, `${DOW[new Date(day.date + 'T00:00:00Z').getUTCDay()]} ${day.date.slice(5)} · ${hrs(day.hours * 60)}${day.subject ? ' · ' + day.subject : ''}`),
+        pv.days.length ? [...pv.days.map(day => h('div', { style: 'margin:6px 0' }, h('b', {}, `${DOW[new Date(day.date + 'T00:00:00Z').getUTCDay()]} ${day.date.slice(5)} · ${hrs(day.hours * 60)} free${day.classMin ? ` (${hrs(day.classMin)} class)` : ''}${day.subject ? ' · ' + day.subject : ''}`),
           ...day.items.map(i => h('div', {}, `${i.minutes} min · ${i.name} (${i.label})`)), ...day.reviews.map(r => h('div', { class: 'mut' }, `${r.minutes} min · ${r.name} (spaced review)`)),
           !day.items.length && !day.reviews.length ? h('div', { class: 'mut' }, 'Nothing to study: every subtopic is at or above Strong.') : null)),
           h('div', { class: 'mut' }, `Subject time split by need: ${pv.shares.map(s => `${s.subject} ${(100 * s.share).toFixed(0)}%`).join(' · ') || 'none'}. Subtopics are ranked by (Strong cut-off minus score) x notes files, with less priority for time already planned. Unscreened subtopics count as if at the Weak cut-off. This is a suggestion, not a prediction.`),
           h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: accept }, 'Accept and save this plan'), h('button', { onclick: () => { S.preview = null; draw(); } }, 'Discard'))]
-          : h('div', { class: 'mut' }, 'No study days in the next 7 days. Set your available hours in Plan settings.')) : null,
+          : h('div', { class: 'mut' }, `No free study days in the next ${S.horizon} days. Set your available hours in Plan settings, or check the class term.`)) : null,
       missed.length ? h('div', { class: 'panel', style: 'margin-bottom:8px;border-color:var(--err)' }, h('h2', {}, `Missed or unfinished (${missed.length})`), ...missed.map(item),
         h('div', { class: 'mut' }, 'Recovery: tick what you did anyway, remove what no longer matters, then Re-plan from today. The new plan re-ranks everything from your current evidence, so missed work is not simply repeated.')) : null,
       upcoming.length ? [h('h2', {}, 'Saved plan'), ...upcoming.map(item)] : h('div', { class: 'mut' }, 'No saved plan yet.'));
@@ -84,7 +90,7 @@ export async function plannerPage(root) {
     const { subjects } = subjectData(), t = today(), from = addDays(t, -6), by = {};
     for (const s of d.sessions) if (!s.removedAt && s.date >= from && s.date <= t) by[s.subject] = (by[s.subject] || 0) + s.minutes;
     const plannedBy = {}; for (const p of d.plan) if (p.date >= t && p.date <= addDays(t, 6)) plannedBy[p.subject] = (plannedBy[p.subject] || 0) + p.minutes;
-    const gp = generatePlan({ start: t, cfg: d.cfg, subjects, due: [], cS: d.cS });
+    const gp = generatePlan({ start: t, cfg: d.cfg, subjects, due: [], cS: d.cS, classes: d.classes, term: d.term, horizon: S.horizon });
     return P('Time allocation by subject', h('table', {}, h('tr', {}, ['Subject', 'Share of need', 'Planned (next 7 days)', 'Logged (last 7 days)'].map(x => h('th', {}, x))),
       SUBJECTS.map(s => { const sh = gp.shares.find(x => x.subject === s); return h('tr', {}, h('td', {}, s), h('td', {}, sh ? (100 * sh.share).toFixed(0) + '%' : '–'), h('td', {}, plannedBy[s] ? hrs(plannedBy[s]) : '–'), h('td', {}, by[s] ? hrs(by[s]) : '–')); })),
       h('div', { class: 'mut' }, 'Share of need = each subject\'s total (Strong cut-off minus score) x notes files, as a percent of all subjects with something left to improve. Subjects with no syllabus yet show a dash.'));

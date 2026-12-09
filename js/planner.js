@@ -1,5 +1,6 @@
 // Pure planning logic (no DOM or IndexedDB). Package 9.
 import { tosFactor } from './sprint2.js';
+import { hoursOf } from './integ.js';
 export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
 // hours[getDay()]: index 0 = Sunday. Defaults are placeholders inside your stated 2-4 hours on weekdays; weekends are editable.
 export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3 };
@@ -7,6 +8,14 @@ const DAY = 864e5;
 export const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const weekdayOf = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
 export const mondayOf = iso => addDays(iso, -((weekdayOf(iso) + 6) % 7));
+// Classes are fixed busy time: the plan may use only the hours left after them.
+export function classHoursOn(date, classes = [], term = null) {
+  if (!classes || !classes.length) return 0;
+  if (term && ((term.start && date < term.start) || (term.end && date > term.end))) return 0;
+  const day = weekdayOf(date);
+  return classes.filter(c => Number(c.day) === day).reduce((a, c) => a + hoursOf(c), 0);
+}
+export const freeHours = (cfg, date, classes = [], term = null) => Math.max(0, (cfg.hours[weekdayOf(date)] || 0) - classHoursOn(date, classes, term));
 // Weight of a subtopic = (Strong cut-off - score) x counted notes files x exam weight (E17: the sheet's
 // TOS weight, or 1 where a sheet has none). Unknown score is treated as the Weak cut-off.
 export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size * tosFactor(t);
@@ -19,9 +28,12 @@ export function split(units, weights) {
   return base;
 }
 // subjects: [{id, topics:[{gid,name,size,ticked,S}]}]; due: [{id,subject,name,priority}] retests already ranked.
-export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS }) {
+export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null }) {
   const days = [];
-  for (let i = 0; i < horizon; i++) { const date = addDays(start, i), hours = cfg.hours[weekdayOf(date)] || 0; if (hours > 0) days.push({ date, hours }); }
+  for (let i = 0; i < horizon; i++) {
+    const date = addDays(start, i), free = freeHours(cfg, date, classes, term);
+    if (free > 0) days.push({ date, hours: free, classMin: classHoursOn(date, classes, term) * 60 });
+  }
   const subs = subjects.map(s => ({ ...s, ws: s.topics.map(t => ({ t, w: topicWeight(t, cS) })).filter(x => x.w > 0) })).filter(s => s.ws.length);
   const need = subs.map(s => s.ws.reduce((a, x) => a + x.w, 0)), total = need.reduce((a, b) => a + b, 0);
   const planned = Object.fromEntries(subs.map(s => [s.id, 0])), topicHours = {}, usedDue = new Set();
@@ -70,15 +82,15 @@ export function mergePlan(existing, generated, today) {
   return { remove: existing.filter(stale), add: generated.filter(p => !keep.has(p.id)) };
 }
 export const missedItems = (plan, today) => plan.filter(p => p.date < today && !p.done);
-export function weekSummary({ today, cfg, sessions, plan }) {
+export function weekSummary({ today, cfg, sessions, plan, classes = [], term = null, horizon = 7 }) {
   const mon = mondayOf(today), rows = [];
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(mon, i), avail = (cfg.hours[weekdayOf(date)] || 0) * 60;
+  for (let i = 0; i < horizon; i++) {
+    const date = addDays(mon, i), cls = classHoursOn(date, classes, term) * 60, avail = freeHours(cfg, date, classes, term) * 60;
     const actual = sessions.filter(s => !s.removedAt && s.date === date).reduce((a, s) => a + s.minutes, 0);
     const items = plan.filter(p => p.date === date), planned = items.reduce((a, p) => a + p.minutes, 0), doneMin = items.filter(p => p.done).reduce((a, p) => a + p.minutes, 0);
     const status = date > today ? 'upcoming' : planned === 0 ? (actual > 0 ? 'unplanned' : 'none') : doneMin >= planned ? 'done' : date === today ? 'today' : 'missed';
-    rows.push({ date, avail, planned, actual, doneMin, items: items.length, status });
+    rows.push({ date, avail, classMin: cls, planned, actual, doneMin, items: items.length, status });
   }
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
-  return { monday: mon, rows, target: sum('avail'), actual: sum('actual'), planned: sum('planned') };
+  return { monday: mon, rows, target: sum('avail'), classes: sum('classMin'), actual: sum('actual'), planned: sum('planned') };
 }

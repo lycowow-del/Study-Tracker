@@ -1,10 +1,12 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, kidsOf, filesUnder, depthOf } from './model.js';
+import { SUBJECTS, kidsOf, filesUnder, depthOf, localISO } from './model.js';
 import { getSubj, setSubj } from './views.js';
 import { classifyLink, copyText } from './links.js';
 import { toDesktopFileUri } from './office-links.js';
 import { DAY_NAMES, WEEK_ORDER, CONF, CONF_NAMES, STAGES, confOf, coursework, stagesDone, grade, whatIf, normCfg, defaultCfg, validClass, overlap, hoursOf, weeklyHours, classesByDay, minutesOf } from './integ.js';
+import { addDays, freeHours, classHoursOn } from './planner.js';
+import { normTask, inTerm } from './tasks.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
@@ -12,9 +14,10 @@ const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
   const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj() };
-  let nodes = [], progress = {}, cw = {}, classes = [], rows = [], term = { start: '', end: '' };
+  let nodes = [], progress = {}, cw = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [];
   const load = async () => {
-    [nodes, classes, rows] = await Promise.all([db.all('nodes'), db.all('classes'), db.all('integ')]);
+    [nodes, classes, rows, tasks] = await Promise.all([db.all('nodes'), db.all('classes'), db.all('integ'), db.all('tasks')]);
+    plan = await db.planCfg();
     progress = Object.fromEntries((await db.all('progress')).map(p => [p.id, p]));
     cw = Object.fromEntries((await db.all('coursework')).map(r => [r.id, r]));
     term = (await db.get('settings', 'integTerm')) || { start: '', end: '' };
@@ -173,12 +176,45 @@ export async function integPage(root) {
       h('div', { class: 'integ-cards' }, ...SUBJECTS.map(s => card(s, hrs(weeklyHours(classes, s)), 'per week'))));
   };
 
+  // ---- week: classes first, then the free hours ----
+  const weekPanel = () => {
+    const today = localISO(), days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+    const f = { subject: S.subj };
+    const title = h('input', { type: 'text', placeholder: 'Integ task', 'aria-label': 'Integ task title' });
+    const subj = h('select', { 'aria-label': 'Task subject' }, SUBJECTS.map(s => h('option', { value: s, selected: s === f.subject }, s)));
+    subj.addEventListener('change', () => { f.subject = subj.value; });
+    const due = h('input', { type: 'date', value: today, 'aria-label': 'Task due date' });
+    due.addEventListener('change', () => { f.due = due.value; });
+    const add = () => {
+      const t = title.value.trim();
+      if (!t) { toast('Give the task a title.', 'err'); return; }
+      run(() => db.put('tasks', normTask({ ...f, title: t, due: due.value, kind: 'integ', id: uid(), createdAt: new Date().toISOString() })), 'add integ task');
+    };
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'Integ week'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. The rest is free hours for Integ work. Tasks are shared with the Tasks page and the Calendar.'),
+      h('div', { class: 'planner-fields' }, title, subj, due, h('button', { onclick: add }, '+ Add Integ task')),
+      h('div', { class: 'integ-week' }, ...days.map(date => {
+        const dow = new Date(date + 'T00:00:00').getDay();
+        const cls = classes.filter(c => Number(c.day) === dow && inTerm(date, term));
+        const cm = classHoursOn(date, classes, term), free = freeHours(plan, date, classes, term);
+        const dueTasks = tasks.filter(t => !t.removedAt && !t.done && t.kind === 'integ' && t.due === date);
+        return h('div', { class: 'integ-week-row' },
+          h('div', { class: 'integ-week-day' }, h('b', {}, `${DAY_NAMES[dow]} ${date.slice(5)}`), h('span', {}, `${free.toFixed(1)} h free${cm ? ` · ${cm.toFixed(1)} h class` : ''}`)),
+          h('div', { class: 'integ-week-body' },
+            ...cls.map(c => h('div', { class: 'mut' }, `${c.start}–${c.end} ${c.subject}${c.room ? ' · ' + c.room : ''}`)),
+            ...dueTasks.map(tk => h('div', {}, '☐ ' + tk.title)),
+            !cls.length && !dueTasks.length ? h('div', { class: 'mut' }, 'No class or task.') : null));
+      })),
+      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: '#/tasks' }, 'All tasks'), h('a', { class: 'btnlink', href: '#/planner' }, 'CPALE planner'), h('a', { class: 'btnlink', href: '#/calendar' }, 'Calendar')));
+  };
+
   const draw = () => {
     root.replaceChildren(...[
       h('header', { class: 'planner-header' }, h('h1', {}, 'Integ'), h('p', {}, 'BSA Integrated Review: grades, coursework pipeline and class schedule. Shared with the CPALE tracker.')),
-      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['coursework', 'Coursework'], ['classes', 'Class schedule']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
+      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['coursework', 'Coursework'], ['classes', 'Class schedule'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
       ['grades', 'coursework'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
-      S.tab === 'grades' ? gradePanel() : S.tab === 'coursework' ? cwPanel() : classPanel()
+      S.tab === 'grades' ? gradePanel() : S.tab === 'coursework' ? cwPanel() : S.tab === 'classes' ? classPanel() : weekPanel()
     ].filter(Boolean));
   };
   try { await load(); draw(); } catch (e) { report(e, 'integ'); }

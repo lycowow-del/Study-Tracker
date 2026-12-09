@@ -11,9 +11,10 @@ import { plannerPage } from './planner-view.js';
 import { studyPage } from './study-view.js';
 import { calendarPage } from './calendar.js';
 import { integPage } from './integ-view.js';
+import { tasksPage } from './tasks-view.js';
 import { registerPwa, initOffline } from './pwa.js';
 const GROUPS = [
-  ['STUDY', [['dashboard','Overview',dashboardPage],['study','Study',studyPage],['planner','Planner',plannerPage],['integ','Integ',integPage],['calendar','Calendar',calendarPage],['syllabus','Syllabus',syllabus]]],
+  ['STUDY', [['dashboard','Overview',dashboardPage],['study','Study',studyPage],['tasks','Tasks',tasksPage],['planner','Planner',plannerPage],['integ','Integ',integPage],['calendar','Calendar',calendarPage],['syllabus','Syllabus',syllabus]]],
   ['RESULTS', [['screening','Screening',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
   ['SETTINGS', [['settings','Settings',settings]]]
 ];

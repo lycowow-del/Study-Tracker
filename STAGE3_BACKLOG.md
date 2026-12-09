@@ -78,11 +78,11 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [x] Optional local OneDrive path via `toDesktopFileUri()`.
 - [x] Class schedule per subject (day, start, end, room, term).
 
-### Release B (next)
-- [ ] Unified to-do list, master calendar, and weekly planner on one tasks store.
-- [ ] Smart filters (Today, Overdue, By Subject); exam countdowns; 7-day and 2-week planner.
-- [ ] Classes on the calendar; free hours after classes feed the CPALE planner.
-- [ ] Shared hour budget across both trackers.
+### Release B (0.23.0, shipped)
+- [x] Unified to-do list, master calendar, and weekly planner on one tasks store.
+- [x] Smart filters (Today, Overdue, By Subject); exam countdowns; 7-day and 2-week planner.
+- [x] Classes on the calendar; free hours after classes feed the CPALE planner.
+- [x] Shared hour budget across both trackers.
 
 ## Phase 3.6 — Third window: overall calendar, journal, mood
 - [ ] Overall calendar that mixes CPALE blocks, coursework, and personal events.
@@ -98,6 +98,9 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [ ] Download the quiz as a standalone HTML file.
 
 ---
+
+## Reminder after Tickmark is finished
+- [ ] **Wrong GitHub repo.** Uploads went to a different repo, so the CI build there is broken. Move the flat upload to the intended repo, then confirm the Pages deploy. This is not an app bug.
 
 ## Open decisions
 - Tickmark: confirm the exact display name and tagline.
