@@ -5,8 +5,8 @@ const OFFICE = /\.(docx?|xlsx?|csv|pptx?|pdf)$/i;
 
 export function toDesktopFileUri(inputPath) {
   if (!inputPath) return '';
-  // 1. Remove the quotes that Windows adds with "Copy as path".
-  let clean = String(inputPath).trim().replace(/^["']|["']$/g, '');
+  // 1. Remove the quotes that Windows adds with "Copy as path". A quoted path can carry more than one.
+  let clean = String(inputPath).trim().replace(/^["']+|["']+$/g, '');
   // 2. Keep web links and links that are already desktop links.
   if (/^(https?:|ms-word:|ms-excel:|ms-powerpoint:|microsoft-edge:)/i.test(clean)) return clean;
   // 3. Windows backslashes become slashes. Spaces and special characters are encoded.
@@ -27,4 +27,4 @@ export function isDesktopProtocolLink(url) {
   return DESKTOP.test(String(url || ''));
 }
 
-export const isOfficePath = raw => OFFICE.test(String(raw || '').trim().replace(/^["']|["']$/g, ''));
+export const isOfficePath = raw => OFFICE.test(String(raw || '').trim().replace(/^["']+|["']+$/g, ''));

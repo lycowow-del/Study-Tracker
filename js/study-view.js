@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { SUBJECTS, screenGroups, localISO } from './model.js';
 import { STUDY_ACTIVITIES } from './planner.js';
 import { getSubj, setSubj } from './views.js';
+import { byTrack, trackOf, trackLabel, normTrack } from './track.js';
 
 const param = key => { const m = location.hash.match(new RegExp('[?&]' + key + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
 const duration = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
@@ -12,16 +13,16 @@ const uid = () => 'u' + Date.now().toString(36) + Math.random().toString(36).sli
 let heatMonth = new Date();
 
 export async function studyPage(root) {
-  let nodes, sessions, timer, removed = false, showAll = false;
+  let nodes, sessions, timer, removed = false, showAll = false, trackView = '';
   const initialSubject = SUBJECTS.includes(param('subj')) ? param('subj') : getSubj();
-  const form = { date: localISO(), subject: initialSubject, minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: '' };
+  const form = { date: localISO(), subject: initialSubject, track: 'cpale', minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: '' };
   const load = async () => { nodes = await db.all('nodes'); sessions = await db.all('sessions'); timer = await db.get('settings', 'timer'); };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const nodeName = id => (nodes.find(n => n.id === id) || {}).name || '';
   const groups = () => screenGroups(nodes, form.subject);
   const assessmentLink = (subject, gid) => `#/assessments?new=1&subj=${encodeURIComponent(subject)}${gid ? `&gid=${encodeURIComponent(gid)}` : ''}`;
-  const pick = (key, options, change) => {
-    const select = h('select', {}, options.map(([value, label]) => h('option', { value, selected: value === form[key] }, label)));
+  const pick = (key, options, change, aria) => {
+    const select = h('select', { 'aria-label': aria || key }, options.map(([value, label]) => h('option', { value, selected: value === form[key] }, label)));
     select.addEventListener('change', () => { form[key] = select.value; if (change) change(); });
     return select;
   };
@@ -32,14 +33,14 @@ export async function studyPage(root) {
   };
   const stop = () => run(async () => {
     const minutes = Math.max(1, Math.round((Date.now() - new Date(timer.startedAt)) / 60000));
-    await db.put('sessions', { id: uid(), date: localISO(new Date(timer.startedAt)), subject: timer.subject, minutes, activity: timer.activity, gid: timer.gid || '', note: timer.note || 'Focus session', createdAt: new Date().toISOString(), removedAt: null });
+    await db.put('sessions', { id: uid(), date: localISO(new Date(timer.startedAt)), subject: timer.subject, track: normTrack(timer.track), minutes, activity: timer.activity, gid: timer.gid || '', note: timer.note || 'Focus session', createdAt: new Date().toISOString(), removedAt: null });
     await db.del('settings', 'timer'); toast(`Logged ${minutes} min`);
   }, 'stop timer');
-  const start = () => run(() => db.put('settings', { key: 'timer', startedAt: new Date().toISOString(), subject: form.subject, activity: form.activity, gid: form.gid, note: form.note.trim() }), 'start timer');
+  const start = () => run(() => db.put('settings', { key: 'timer', startedAt: new Date().toISOString(), subject: form.subject, track: form.track, activity: form.activity, gid: form.gid, note: form.note.trim() }), 'start timer');
   const add = () => {
     const minutes = Number(form.minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) { toast('Minutes must be a whole number from 1 to 1440.', 'err'); return; }
-    run(() => db.put('sessions', { id: uid(), date: form.date, subject: form.subject, minutes, activity: form.activity, gid: form.gid, note: form.note.trim(), createdAt: new Date().toISOString(), removedAt: null }), 'log session');
+    run(() => db.put('sessions', { id: uid(), date: form.date, subject: form.subject, track: form.track, minutes, activity: form.activity, gid: form.gid, note: form.note.trim(), createdAt: new Date().toISOString(), removedAt: null }), 'log session');
   };
 
   const focus = () => {
@@ -58,12 +59,13 @@ export async function studyPage(root) {
       h('div', { class: 'planner-timer' },
         h('div', {}, h('span', { class: 'planner-timer-state' }, timer ? 'SESSION IN PROGRESS' : 'READY TO STUDY'),
           h('h2', { id: 'focus-title' }, 'Focus mode'),
-          h('p', {}, timer ? [timer.subject, nodeName(timer.gid), timer.activity].filter(Boolean).join(' · ') : 'Choose what you are working on, then start the clock.')),
+          h('p', {}, timer ? [trackLabel(timer.track), timer.subject, nodeName(timer.gid), timer.activity].filter(Boolean).join(' · ') : 'Choose what you are working on, then start the clock.')),
         h('div', { class: 'planner-timer-display' }, clock, h('span', {}, 'Elapsed time'), h('button', { onclick: timer ? stop : start }, timer ? 'Stop and save session' : 'Start focus session'))),
       h('div', { class: 'planner-fields study-setup' },
-        h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { form.gid = ''; setSubj(form.subject); draw(); })),
-        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, g.group.name])])),
-        h('label', {}, 'What are you doing?', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]))),
+        h('label', {}, 'Track', pick('track', [['cpale', 'CPALE'], ['integ', 'Integ']], null, 'Track')),
+        h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { form.gid = ''; setSubj(form.subject); draw(); }, 'Subject')),
+        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, g.group.name])], null, 'Topic')),
+        h('label', {}, 'What are you doing?', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]), null, 'Activity')),
         h('label', {}, 'Session recap', bind('note', 'text', { placeholder: 'What did you cover?' }))),
       h('p', { class: 'mut' }, 'A session recap records what you did today. Topic resources and permanent notes stay in Syllabus.'));
   };
@@ -71,16 +73,19 @@ export async function studyPage(root) {
   const log = () => {
     const live = sessions.filter(s => !s.removedAt).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
     const gone = sessions.filter(s => s.removedAt);
-    const row = (s, restore) => h('tr', {}, h('td', {}, s.date), h('td', {}, s.subject), h('td', {}, nodeName(s.gid) || 'No topic selected'), h('td', {}, s.activity), h('td', {}, s.minutes), h('td', { class: 'mut' }, s.note || '—'),
+    const row = (s, restore) => h('tr', {}, h('td', {}, s.date), h('td', {}, h('span', { class: 'track-tag ' + trackOf(s) }, trackLabel(s.track))), h('td', {}, s.subject), h('td', {}, nodeName(s.gid) || 'No topic selected'), h('td', {}, s.activity), h('td', {}, s.minutes), h('td', { class: 'mut' }, s.note || '—'),
       h('td', {}, restore ? h('button', { onclick: () => run(() => db.put('sessions', { ...s, removedAt: null }), 'restore session') }, 'Restore') :
         [s.activity === 'Assessment' || s.activity === 'Practice questions' ? h('a', { class: 'btnlink', href: assessmentLink(s.subject, s.gid) }, 'Add result') : null,
           h('button', { 'aria-label': 'Remove session', onclick: () => { if (confirm('Remove this session?')) run(() => db.put('sessions', { ...s, removedAt: new Date().toISOString() }), 'remove session'); } }, '×')]));
+    const shown = byTrack(live, trackView);
+    const trkSel = h('select', { 'aria-label': 'Track filter' }, [['', 'All tracks'], ['cpale', 'CPALE only'], ['integ', 'Integ only']].map(([v, l]) => h('option', { value: v, selected: v === trackView }, l)));
+    trkSel.addEventListener('change', () => { trackView = trkSel.value; draw(); });
     return h('section', { class: 'panel study-log' }, h('h2', {}, 'Study log'), h('p', { class: 'mut' }, 'Add time manually when you studied without the focus timer.'),
       h('div', { class: 'planner-fields' }, h('label', {}, 'Date', bind('date', 'date')), h('label', {}, 'Minutes', bind('minutes', 'number', { min: 1 })),
         h('button', { onclick: add }, 'Add manual session')),
-      h('h3', {}, 'Recent sessions'),
-      live.length ? h('div', { class: 'table-scroll' }, h('table', {}, h('tr', {}, ['Date','Subject','Topic','Activity','Minutes','Recap',''].map(x => h('th', {}, x))), live.slice(0, showAll ? live.length : 12).map(s => row(s, false)))) : h('p', { class: 'mut' }, 'No sessions logged yet.'),
-      live.length > 12 ? h('button', { onclick: () => { showAll = !showAll; draw(); } }, showAll ? 'Show latest 12' : `Show all ${live.length} sessions`) : null,
+      h('div', { class: 'tool' }, h('h3', { style: 'margin:0' }, 'Recent sessions'), trkSel, h('span', { class: 'mut' }, `${shown.length} shown`)),
+      shown.length ? h('div', { class: 'table-scroll' }, h('table', {}, h('tr', {}, ['Date','Track','Subject','Topic','Activity','Minutes','Recap',''].map(x => h('th', {}, x))), shown.slice(0, showAll ? shown.length : 12).map(s => row(s, false)))) : h('p', { class: 'mut' }, trackView ? 'No sessions in this track yet.' : 'No sessions logged yet.'),
+      shown.length > 12 ? h('button', { onclick: () => { showAll = !showAll; draw(); } }, showAll ? 'Show latest 12' : `Show all ${shown.length} sessions`) : null,
       gone.length ? h('button', { onclick: () => { removed = !removed; draw(); } }, `${removed ? 'Hide' : 'Show'} removed (${gone.length})`) : null,
       removed ? h('div', { class: 'table-scroll' }, h('table', {}, gone.map(s => row(s, true)))) : null);
   };

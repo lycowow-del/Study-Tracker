@@ -6,8 +6,11 @@ const WEB = /^https?:\/\//i;
 const LOCAL = /^(?:[a-z]:[\\/]|\\\\|\/(?:Users|home|Volumes|mnt|media)\/|file:|~[\\/]|\.{1,2}[\\/])/i;
 const BARE_DOMAIN = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#].*)?$/i;
 export const LOCAL_MSG = 'This is a file path on your computer. A browser cannot open it: use Copy path, or paste a OneDrive or web link instead.';
+// Windows "Copy as path" puts a double quote around the path. Drop it before any check,
+// so a quoted Office path still gets the "Open in app" button and not a warning.
+const unquote = raw => String(raw ?? '').trim().replace(/^["']+/, '').replace(/["']+$/, '');
 export function classifyLink(raw) {
-  const s = String(raw ?? '').trim();
+  const s = unquote(raw);
   if (!s) return { kind: 'empty', href: '', msg: '' };
   if (isDesktopProtocolLink(s)) return { kind: 'desktop', href: s, msg: '' };
   if (LOCAL.test(s)) {

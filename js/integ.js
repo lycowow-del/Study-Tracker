@@ -34,7 +34,9 @@ export function normCfg(r) {
     base: Number.isFinite(Number(r.base)) ? Math.min(99, Math.max(0, Number(r.base))) : d.base,
     components: list.map((c, i) => ({
       id: String(c.id || 'c' + i), name: String(c.name || 'Component ' + (i + 1)),
-      weight: Math.max(0, Number(c.weight) || 0), score: clampScore(c.score)
+      weight: Math.max(0, Number(c.weight) || 0), score: clampScore(c.score),
+      // Optional: fill a blank score from the logged Integ results of this assessment type.
+      srcTypeId: String(c.srcTypeId || '')
     }))
   };
 }

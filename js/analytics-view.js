@@ -103,6 +103,7 @@ export async function analyticsPage(root) {
     sel.addEventListener('change', () => { S.diff = sel.value; draw(); });
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
       h('div', { class: 'hrow1' }, h('h1', { style: 'margin:0' }, 'Analytics: ' + S.subj), h('div', { class: 'tool', style: 'margin:0 0 0 auto' }, sel)));
+    root.append(h('p', { class: 'mut' }, 'This panel counts every result you log, CPALE and Integ together. The Track field keeps where each row came from.'));
     if (!groups.length) { root.append(h('p', { class: 'mut' }, 'This subject has no subtopics yet. Add them in Syllabus first.')); return; }
     if (S.diff) root.append(h('p', { class: 'mut' }, `Showing assessments rated ${S.diff} only, so uncovered subtopics fall back to their self-rating.`));
 

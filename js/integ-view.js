@@ -1,12 +1,11 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, kidsOf, filesUnder, depthOf, localISO } from './model.js';
+import { SUBJECTS, localISO, overall } from './model.js';
 import { getSubj, setSubj } from './views.js';
-import { classifyLink, copyText } from './links.js';
-import { toDesktopFileUri } from './office-links.js';
-import { DAY_NAMES, WEEK_ORDER, CONF, CONF_NAMES, STAGES, confOf, coursework, stagesDone, grade, whatIf, normCfg, defaultCfg, validClass, overlap, hoursOf, weeklyHours, classesByDay, minutesOf } from './integ.js';
+import { DAY_NAMES, WEEK_ORDER, grade, whatIf, normCfg, validClass, overlap, hoursOf, weeklyHours, classesByDay } from './integ.js';
 import { addDays, freeHours, classHoursOn } from './planner.js';
 import { normTask, inTerm } from './tasks.js';
+import { trackOf, entriesForType, typeAverage } from './track.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
@@ -14,45 +13,38 @@ const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
   const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj() };
-  let nodes = [], progress = {}, cw = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [];
+  if (!['grades', 'results', 'classes', 'week'].includes(S.tab)) S.tab = 'grades';
+  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map();
   const load = async () => {
-    [nodes, classes, rows, tasks] = await Promise.all([db.all('nodes'), db.all('classes'), db.all('integ'), db.all('tasks')]);
+    [classes, rows, tasks, assess, aRows, types] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes()]);
     plan = await db.planCfg();
     progress = Object.fromEntries((await db.all('progress')).map(p => [p.id, p]));
-    cw = Object.fromEntries((await db.all('coursework')).map(r => [r.id, r]));
     term = (await db.get('settings', 'integTerm')) || { start: '', end: '' };
     if (!term.start && !term.end) term = { start: '', end: '' };
+    // One score per saved assessment, computed the same way Assessment History shows it.
+    const by = new Map();
+    for (const r of aRows) (by.get(r.assessmentId) || by.set(r.assessmentId, []).get(r.assessmentId)).push(r);
+    scoreMap = new Map(assess.filter(a => !a.removedAt).map(a => [a.id, overall(by.get(a.id) || []).score]));
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const cfgFor = subj => normCfg(rows.find(r => r.id === subj));
   const saveCfg = (subj, cfg) => db.put('integ', { ...cfg, id: subj });
-  const setRating = async (id, value) => {
-    const base = progress[id] || { id, done: false, link: '', comment: '', flags: [] };
-    await db.put('progress', { ...base, self: value, updatedAt: new Date().toISOString() });
-  };
-  const setCw = (id, subj, patch) => {
-    const cur = coursework(cw[id], id);
-    const next = { ...cur, ...patch, id, subject: subj, updatedAt: new Date().toISOString() };
-    return db.put('coursework', next);
-  };
-  const units = () => {
-    const out = [], kids = kidsOf(nodes);
-    for (const t of (kids.get('root:' + S.subj) || [])) {
-      for (const g of (kids.get(t.id) || [])) {
-        if (g.kind !== 'group') continue;
-        for (const f of filesUnder(g.id, kids)) out.push({ node: f, topic: t, group: g, depth: depthOf(nodes, f.id) });
-      }
-    }
-    return out;
-  };
+  // Logged Integ results for this subject, newest first.
+  const integList = () => assess.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.subject === S.subj)
+    .map(a => ({ ...a, score: scoreMap.get(a.id) })).sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  const avgOf = typeId => typeAverage(integList().filter(a => a.typeId === typeId).map(a => a.score));
+  const typeName = id => (types.find(t => t.id === id) || { name: '(removed type)' }).name;
 
   // ---- grade calculator ----
   const gradePanel = () => {
-    const cfg = cfgFor(S.subj), g = grade(cfg), w = whatIf(cfg);
+    const cfg = cfgFor(S.subj);
+    // A component with no score of its own uses the average of its logged Integ results.
+    const eff = { ...cfg, components: cfg.components.map(c => ({ ...c, score: c.score == null && c.srcTypeId ? avgOf(c.srcTypeId).avg : c.score })) };
+    const g = grade(eff), w = whatIf(eff);
     const save = next => run(() => saveCfg(S.subj, next), 'integ grade');
     const comp = cfg.components;
     const table = h('table', { class: 'integ-table' },
-      h('tr', {}, ['Component', 'Weight %', 'Score %', ''].map(x => h('th', {}, x))),
+      h('tr', {}, ['Component', 'Weight %', 'Score %', 'Fill from', ''].map(x => h('th', {}, x))),
       ...comp.map((c, i) => {
         const name = h('input', { type: 'text', value: c.name, 'aria-label': 'Component name', placeholder: 'Quizzes' });
         const weight = h('input', { type: 'number', min: 0, max: 100, step: 1, value: c.weight, 'aria-label': 'Weight for ' + c.name });
@@ -62,7 +54,16 @@ export async function integPage(root) {
           save({ ...cfg, components: list });
         };
         name.addEventListener('change', push); weight.addEventListener('change', push); score.addEventListener('change', push);
-        return h('tr', {}, h('td', {}, name), h('td', {}, weight), h('td', {}, score),
+        const auto = c.srcTypeId ? avgOf(c.srcTypeId) : { n: 0, avg: null };
+        const note = c.srcTypeId
+          ? (auto.n ? `${auto.n} Integ result(s) · average ${fmt(auto.avg)}%` : 'No Integ results of this type yet')
+          : null;
+        score.placeholder = auto.avg == null ? '–' : fmt(auto.avg);
+        const src = h('select', { 'aria-label': 'Fill from for ' + c.name, title: 'Fill a blank score from logged Integ results' },
+          [['', 'Manual entry'], ...types.map(t => [t.id, t.name])].map(([v, l]) => h('option', { value: v, selected: (c.srcTypeId || '') === v }, l)));
+        src.addEventListener('change', () => save({ ...cfg, components: cfg.components.map((x, j) => (j === i ? { ...x, srcTypeId: src.value } : x)) }));
+        return h('tr', {}, h('td', {}, name), h('td', {}, weight),
+          h('td', {}, score, note ? h('div', { class: 'mut', style: 'font-size:11px' }, note) : null), h('td', {}, src),
           h('td', {}, h('button', { 'aria-label': 'Remove ' + c.name, onclick: () => save({ ...cfg, components: cfg.components.filter((_, j) => j !== i) }) }, '×')));
       }));
     const cutoff = h('input', { type: 'number', min: 0, max: 100, step: 1, value: cfg.cutoff, 'aria-label': 'Passing cut-off' });
@@ -71,12 +72,11 @@ export async function integPage(root) {
     mode.addEventListener('change', () => save({ ...cfg, mode: mode.value }));
     const base = h('input', { type: 'number', min: 0, max: 99, step: 1, value: cfg.base, 'aria-label': 'Transmutation base grade' });
     base.addEventListener('change', () => save({ ...cfg, base: Math.min(99, Math.max(0, Number(base.value) || 0)) }));
-    const pill = g.final == null ? '–' : g.passed ? 'Passed' : 'Below cut-off';
     return h('section', { class: 'panel' },
       h('div', { class: 'hrow1', style: 'justify-content:space-between;margin:0 0 8px' }, h('h2', {}, 'Integ grade · ' + S.subj), h('span', { class: 'mut' }, 'Editable rules')),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'Set the components and weights your Integ course uses. A blank score is work you have not done yet, and the what-if target uses it.'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Set the components and weights your Integ course uses. A blank score is work you have not done yet, and the what-if target uses it. "Fill from" takes the average of the Integ results you logged for that type; type a score to override it, or clear the box to go back to the average.'),
       h('div', { class: 'table-scroll' }, table),
-      h('div', { class: 'integ-actions' }, h('button', { onclick: () => save({ ...cfg, components: [...cfg.components, { id: uid(), name: 'New component', weight: 0, score: null }] }) }, '+ Add component')),
+      h('div', { class: 'integ-actions' }, h('button', { onclick: () => save({ ...cfg, components: [...cfg.components, { id: uid(), name: 'New component', weight: 0, score: null, srcTypeId: '' }] }) }, '+ Add component')),
       h('div', { class: 'planner-fields integ-settings' },
         h('label', {}, 'Passing cut-off %', cutoff),
         h('label', {}, 'Mode', mode),
@@ -89,53 +89,24 @@ export async function integPage(root) {
   };
   const card = (label, value, sub, tone = '') => h('div', { class: 'integ-card ' + tone }, h('span', {}, label), h('strong', {}, value), h('small', {}, sub));
 
-  // ---- coursework pipeline ----
-  const cwPanel = () => {
-    const U = units();
-    const done = U.reduce((a, u) => a + stagesDone(coursework(cw[u.node.id], u.node.id)), 0), total = U.length * STAGES.length;
-    const pct = total ? Math.round(100 * done / total) : 0;
-    const head = h('div', { class: 'hrow1', style: 'justify-content:space-between;margin:0 0 6px' },
-      h('strong', {}, `${done} of ${total} stages complete`),
-      h('span', { class: 'mut' }, `${U.filter(u => stagesDone(coursework(cw[u.node.id])) === STAGES.length).length} of ${U.length} topics drilled`));
-    const SHORT = { async: 'Async', lecture: 'Lecture', drill: 'Drill' };
-    const tbl = h('table', { class: 'integ-table cw' }, h('tr', {}, h('th', {}, 'Subtopic'), ...STAGES.map(([k, l]) => h('th', { title: l }, SHORT[k])), h('th', { title: 'Confidence' }, 'Conf.')));
-    let last = null;
-    for (const u of U) {
-      if (u.topic.id !== last) {
-        last = u.topic.id;
-        tbl.append(h('tr', { class: 'tr-topic' }, h('td', { colspan: 5 }, u.topic.name)));
-      }
-      const rec = coursework(cw[u.node.id], u.node.id);
-      const box = ([key]) => {
-        const c = h('input', { type: 'checkbox', checked: !!rec.stages[key], 'aria-label': `${STAGES.find(s => s[0] === key)[1]} for ${u.node.name}` });
-        c.addEventListener('change', () => run(() => setCw(u.node.id, S.subj, { stages: { ...rec.stages, [key]: c.checked } }), 'coursework stage'));
-        return h('label', { class: 'cw-stage' }, c, h('span', {}, ''));
-      };
-      const confSel = h('select', { class: 'cw-conf ' + (rec.conf ? 'tag-' + rec.conf.toLowerCase() : ''), 'aria-label': 'Confidence for ' + u.node.name },
-        [['', 'Not set'], ...CONF_NAMES.map(n => [n, n])].map(([v, l]) => h('option', { value: v, selected: rec.conf === v }, l)));
-      confSel.addEventListener('change', () => run(async () => {
-        const conf = confSel.value;
-        await setCw(u.node.id, S.subj, { conf });
-        await setRating(u.node.id, conf ? CONF[conf] : null);
-        toast(conf ? `${u.node.name}: ${conf} (${CONF[conf]}/10 shared rating)` : 'Confidence cleared');
-      }, 'coursework confidence'));
-      const link = h('input', { type: 'text', class: 'link', value: rec.link, placeholder: 'path or link', 'aria-label': 'Notes link for ' + u.node.name });
-      link.addEventListener('change', () => run(() => setCw(u.node.id, S.subj, { link: link.value.trim() }), 'coursework link'));
-      const lc = classifyLink(rec.link);
-      let action = null;
-      if (lc.kind === 'desktop') action = h('a', { class: 'btnlink', href: lc.href, title: 'Open in the desktop app' }, 'Open in app');
-      else if (lc.kind === 'web') action = h('a', { class: 'btnlink', href: lc.href, target: '_blank', rel: 'noopener noreferrer', title: lc.href }, 'Open');
-      else if (lc.kind === 'local') {
-        action = h('button', { class: 'warn', title: lc.msg }, 'Copy path');
-        action.addEventListener('click', async () => toast((await copyText(rec.link)) ? 'Path copied.' : 'Could not copy the path.', 'ok'));
-      }
-      tbl.append(h('tr', {}, h('td', { style: `padding-left:${Math.max(0, (u.depth - 1) * 14)}px` }, h('div', {}, u.node.name), h('div', { class: 'cw-link' }, link, action)),
-        ...STAGES.map(s => h('td', {}, box(s))), h('td', {}, confSel)));
-    }
-    if (!U.length) return h('section', { class: 'panel' }, h('p', { class: 'mut' }, 'This subject has no subtopics yet. Add them in Syllabus first.'));
-    return h('section', { class: 'panel' }, head, h('div', { class: 'bar', style: 'height:10px' }, h('i', { style: `width:${pct}%` })),
-      h('p', { class: 'mut' }, 'Tick each stage as you finish it. The confidence tag is the same 1–10 rating you see in Screening: Weak 3, Fair 6, Mastered 9. A local Office path opens in the desktop app.'),
-      h('div', { class: 'table-scroll' }, tbl));
+  // ---- results: the Integ side of Assessment History ----
+  const resultsPanel = () => {
+    const list = integList();
+    const all = typeAverage(list.map(a => a.score));
+    const newLink = `#/assessments?new=1&subj=${encodeURIComponent(S.subj)}&track=integ`;
+    const perType = types.map(t => ({ t, ...typeAverage(list.filter(a => a.typeId === t.id).map(a => a.score)) })).filter(x => x.n);
+    const tbl = h('table', { class: 'integ-table' },
+      h('tr', {}, ['Date', 'Name', 'Type', 'Attempt', 'Score'].map(x => h('th', {}, x))),
+      ...list.map(a => h('tr', {}, h('td', {}, a.date), h('td', {}, a.name), h('td', {}, typeName(a.typeId)),
+        h('td', {}, a.attemptKind === 'repeat' ? `Repeat #${a.attemptNo}` : 'First'),
+        h('td', {}, a.score == null ? '–' : fmt(a.score) + '%'))));
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'Integ results · ' + S.subj),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Only results you logged with the Integ track are here. They are also stored once, so the same row shows in Assessment History and feeds the grade calculator.'),
+      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: newLink }, '+ Log an Integ result'), h('a', { class: 'btnlink', href: '#/assessments' }, 'Assessment History'), h('span', { class: 'mut' }, `${list.length} result(s)`)),
+      list.length ? h('div', { class: 'table-scroll' }, tbl) : h('p', { class: 'mut' }, 'No Integ results yet. Log one to start the average for each component.'),
+      perType.length ? h('div', { class: 'integ-cards' }, ...perType.map(x => card(x.t.name, fmt(x.avg) + '%', `${x.n} result(s) · average`))) : null,
+      all.n ? h('p', { class: 'mut' }, `All ${S.subj} Integ results: average ${fmt(all.avg)}%. This is evidence, not a grade: the grade uses the weights above.`) : null);
   };
 
   // ---- class schedule ----
@@ -211,10 +182,10 @@ export async function integPage(root) {
 
   const draw = () => {
     root.replaceChildren(...[
-      h('header', { class: 'planner-header' }, h('h1', {}, 'Integ'), h('p', {}, 'BSA Integrated Review: grades, coursework pipeline and class schedule. Shared with the CPALE tracker.')),
-      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['coursework', 'Coursework'], ['classes', 'Class schedule'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
-      ['grades', 'coursework'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
-      S.tab === 'grades' ? gradePanel() : S.tab === 'coursework' ? cwPanel() : S.tab === 'classes' ? classPanel() : weekPanel()
+      h('header', { class: 'planner-header' }, h('h1', {}, 'Integ'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Shares the study data with the CPALE tracker.')),
+      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
+      ['grades', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
+      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : S.tab === 'classes' ? classPanel() : weekPanel()
     ].filter(Boolean));
   };
   try { await load(); draw(); } catch (e) { report(e, 'integ'); }

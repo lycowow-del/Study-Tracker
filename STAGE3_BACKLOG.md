@@ -84,6 +84,16 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [x] Classes on the calendar; free hours after classes feed the CPALE planner.
 - [x] Shared hour budget across both trackers.
 
+## Phase 3.5 fixes (0.24.0, shipped)
+- [x] Quoted Windows path ("Copy as path") now opens in the desktop app instead of showing a warning.
+- [x] Sidebar groups: CPALE, RESULTS, INTEG, SHARED (Study, Tasks), SETTINGS. Each group folds, and the fold is remembered.
+- [x] One `track` field (`cpale` or `integ`) on assessments and study sessions. Rows without it count as CPALE, so old data and backups stay valid.
+- [x] Track filter on Assessment History and on the Study log.
+- [x] Integ Results tab: only Integ rows, with an average per result type.
+- [x] Grade component "Fill from": a blank score uses the average of its logged Integ results. A typed score still wins.
+- [x] Coursework tab removed. The `coursework` store and its data stay, and backups still include it.
+- [x] Analytics counts every result, Integ included (user decision). The Track field can split the view later with no migration.
+
 ## Phase 3.6 — Third window: overall calendar, journal, mood
 - [ ] Overall calendar that mixes CPALE blocks, coursework, and personal events.
 - [ ] Add custom events; link changes to Google Calendar.

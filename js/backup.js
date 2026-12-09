@@ -1,5 +1,6 @@
 // Pure backup/CSV/reminder logic (no DOM or IndexedDB) so it can be tested in Node.
 import { isDate } from './sprint2.js';
+import { trackLabel } from './track.js';
 export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan', 'integ', 'coursework', 'classes', 'tasks'];
 const KEY = { meta: 'key', settings: 'key' };
 export function validateBackup(text, curVersion) {
@@ -77,13 +78,13 @@ export function assessmentCsv(assessments, rowsAll, nodes, types, cats) {
     const mk = Object.entries(a.errorCounts || {}).map(([k, n]) => `${(cats.find(c => c.id === k) || { name: '(removed category)' }).name}: ${n}`).join('; ');
     for (const r of by.get(a.id) || []) {
       const g = N.get(r.groupId) || {}, t = N.get(g.parent) || {}, att = r.mode === 'count' ? r.total - (r.unanswered || 0) : null;
-      rows.push([a.name, ty, a.subject, a.date, a.time || '', `${a.attemptKind} #${a.attemptNo}`, a.minutes, a.difficulty || '', a.expected, t.name || '', g.name || '(removed subtopic)', r.mode,
+      rows.push([a.name, ty, a.subject, trackLabel(a.track), a.date, a.time || '', `${a.attemptKind} #${a.attemptNo}`, a.minutes, a.difficulty || '', a.expected, t.name || '', g.name || '(removed subtopic)', r.mode,
         r.mode === 'count' ? r.correct : null, r.mode === 'count' ? (r.unanswered || 0) : null, r.mode === 'count' ? r.total : null,
         r.mode === 'count' ? r1(100 * r.correct / r.total) : r.pct, att > 0 ? r1(100 * r.correct / att) : null, mk, a.notes || '', a.correctiveAction || '']);
     }
   }
   rows.sort((a, b) => String(a[3]).localeCompare(String(b[3])) || String(a[0]).localeCompare(String(b[0])));
-  return toCsv(['Assessment', 'Type', 'Subject', 'Date', 'Time', 'Attempt', 'Minutes', 'Difficulty', 'Expected %', 'Topic', 'Subtopic', 'Entry mode', 'Correct', 'Unanswered', 'Total', 'Score %', 'Accuracy %', 'Mistakes (whole assessment)', 'Notes', 'Corrective action'], rows);
+  return toCsv(['Assessment', 'Type', 'Subject', 'Track', 'Date', 'Time', 'Attempt', 'Minutes', 'Difficulty', 'Expected %', 'Topic', 'Subtopic', 'Entry mode', 'Correct', 'Unanswered', 'Total', 'Score %', 'Accuracy %', 'Mistakes (whole assessment)', 'Notes', 'Corrective action'], rows);
 }
 export const daysSince = (iso, now) => (now - new Date(iso)) / 864e5;
 export function reminderDue(lastBackupAt, createdAt, days, now = new Date()) {
@@ -94,6 +95,6 @@ export function reminderDue(lastBackupAt, createdAt, days, now = new Date()) {
 export function sessionsCsv(sessions, nodes) {
   const N = new Map(nodes.map(n => [n.id, n]));
   const rows = sessions.filter(s => !s.removedAt).sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt)))
-    .map(s => [s.date, s.subject, s.minutes, s.activity, (N.get(s.gid) || {}).name || '', s.note || '']);
-  return toCsv(['Date', 'Subject', 'Minutes', 'Activity', 'Subtopic', 'Note'], rows);
+    .map(s => [s.date, trackLabel(s.track), s.subject, s.minutes, s.activity, (N.get(s.gid) || {}).name || '', s.note || '']);
+  return toCsv(['Date', 'Track', 'Subject', 'Minutes', 'Activity', 'Subtopic', 'Note'], rows);
 }
