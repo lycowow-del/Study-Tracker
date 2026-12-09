@@ -1,7 +1,7 @@
 import { h, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, screenGroups, progress } from './model.js';
-import { buildEvidence, analyze, bucket, nextAction, buildSources, velocity, consistency, retentionPairs, retentionSummary, calibration, errorShare, dayNum } from './analytics.js';
+import { SUBJECTS, screenGroups, progress, localISO, depthOf } from './model.js';
+import { buildEvidence, analyze, bucket, nextAction, buildSources, velocity, consistency, retentionPairs, retentionSummary, calibration, errorShare, dayNum, statsFor } from './analytics.js';
 import { getSubj, setSubj } from './views.js';
 const COL = { Mastered: '#3ddc84', Developing: '#ffb454', Weak: '#ff6b6b', 'Too little evidence': '#5b646c' };
 const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
@@ -28,7 +28,7 @@ const pill = (s, sub) => h('span', { class: 'fl', style: `background:${COL[s]};m
 const big = (n, label, tone) => h('div', { class: 'kpicard' }, h('div', {}, h('div', { class: 'val', style: tone ? `color:${tone}` : '' }, String(n)), h('div', { class: 'lbl' }, label)));
 
 export async function analyticsPage(root) {
-  const S = { subj: getSubj(), diff: '' };
+  const S = { subj: getSubj(), diff: '', open: new Set() };
   let d;
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), subs: await db.all('subjects'), cats: await db.errCats(), sessions: await db.all('sessions'), goals: await db.goalsCfg(),
@@ -90,6 +90,15 @@ export async function analyticsPage(root) {
     root.replaceChildren();
     const now = new Date(), { cA, cS, prog } = d, groups = screenGroups(d.nodes, S.subj);
     const skip = new Set(d.types.filter(t => !t.countsTowardMastery).map(t => t.id)), ev = buildEvidence({ ...d, skipTypes: skip }), res = analyze({ groups, items: ev.items, excluded: ev.excluded, cA, cS, now, difficulty: S.diff });
+    // A leaf shows its own rating, ticks and a status from that rating only. Assessment rows are stored on the
+    // subtopic, so a leaf never gets test evidence of its own.
+    const W = Number(cA.selfWeight) > 0 ? Number(cA.selfWeight) : 3;
+    const leafData = p => p.g.files.map(f => {
+      const pr = prog[f.id] || {}, v = Number(pr.self), has = Number.isInteger(v) && v >= 1 && v <= 10;
+      const item = has ? { groupId: f.id, source: 'self:' + f.id, kind: 'self', date: String(pr.updatedAt || '').slice(0, 10) || null, attempt: 'first', correct: W * v / 10, total: W, unanswered: 0, difficulty: '', typeId: '', rating: v } : null;
+      const st = item ? statsFor([item], cA, cS, now) : null;
+      return { node: f, self: has ? v : null, done: !!(pr.done), status: st ? st.status : 'Too little evidence', sub: st ? st.sub : 'Not started' };
+    });
     const sel = h('select', { 'aria-label': 'Difficulty filter' }, [['', 'All difficulties'], ['Easy', 'Easy only'], ['Medium', 'Medium only'], ['Hard', 'Hard only']].map(([v, l]) => h('option', { value: v, selected: v === S.diff }, l)));
     sel.addEventListener('change', () => { S.diff = sel.value; draw(); });
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
@@ -100,6 +109,8 @@ export async function analyticsPage(root) {
     // 1. The one answer: where you stand and what to do first.
     const c = res.counts, cov = progress(groups.flatMap(g => g.files), id => !!(prog[id] && prog[id].done));
     const weak = res.per.filter(p => p.status === 'Weak').sort((a, b) => a.S - b.S);
+    const lowLeaves = [];
+    for (const p of res.per) for (const l of leafData(p)) if (l.self != null && l.self <= 4) lowLeaves.push({ ...l, group: p.g.group.name });
     const started = res.total - c.notStarted;
     const lead = !started ? 'Nothing rated or measured yet'
       : !weak.length ? 'Nothing is weak right now'
@@ -109,6 +120,7 @@ export async function analyticsPage(root) {
         h('span', { class: 'mut', style: 'margin-left:auto' }, `${res.total} subtopics`)),
       weak.length ? h('div', { class: 'mut' }, 'Start with: ' + weak.slice(0, 3).map(p => `${p.g.group.name} (${fmt(p.S)})`).join(', ') + (weak.length > 3 ? `, and ${weak.length - 3} more` : ''))
         : h('div', { class: 'mut' }, started ? 'Keep results fresh with a retest when something has gone quiet.' : 'Rate a few subtopics in Screening, or log an assessment result.'),
+      lowLeaves.length ? h('div', { class: 'mut', style: 'margin-top:4px' }, `Low-rated leaves (4/10 or less): ${lowLeaves.slice(0, 3).map(l => `${l.node.name} (${l.group})`).join(', ')}${lowLeaves.length > 3 ? `, and ${lowLeaves.length - 3} more` : ''}`) : null,
       h('div', { class: 'bar', style: 'display:flex;height:14px;margin-top:12px;background:#ece9f2' }, ['Mastered', 'Developing', 'Weak', 'Too little evidence'].map(k => h('div', { style: `width:${res.total ? 100 * c[k] / res.total : 0}%;background:${COL[k]};height:100%`, title: `${k}: ${c[k]}` }))),
       h('section', { class: 'kpis', style: 'margin-top:12px' },
         big(c.Weak, 'Weak', '#b43a4a'), big(c.Developing, 'Developing', '#8b4721'), big(c.Mastered, 'Mastered', '#14634b'), big(c['Too little evidence'], 'Not confirmed')),
@@ -123,9 +135,26 @@ export async function analyticsPage(root) {
     for (const p of res.per) {
       if (p.g.topic.id !== last) { last = p.g.topic.id; tbl.append(h('tr', { class: 'tr-topic' }, h('td', { colspan: 5 }, p.g.topic.name))); }
       const tk = p.g.files.filter(f => prog[f.id] && prog[f.id].done).length;
-      tbl.append(h('tr', {}, h('td', {}, p.g.group.name), h('td', {}, pill(p.status, p.sub)), h('td', {}, fmt(p.S)),
-        h('td', { class: 'mut' }, p.Q ? `${p.Q} q` : p.self != null ? `self ${p.self}/10` : 'none'),
+      const key = p.g.group.id, open = S.open.has(key), ls = leafData(p), gd = depthOf(d.nodes, key);
+      const toggle = h('button', {
+        class: 'leaf-toggle', 'data-key': key, 'aria-expanded': String(open),
+        'aria-label': (open ? 'Hide' : 'Show') + ' subtopics inside ' + p.g.group.name,
+        onclick: e => {
+          const on = !S.open.has(key);
+          if (on) S.open.add(key); else S.open.delete(key);
+          e.currentTarget.setAttribute('aria-expanded', String(on));
+          e.currentTarget.textContent = on ? '▾' : '▸';
+          for (const tr of tbl.querySelectorAll('tr.leafrow')) if (tr.getAttribute('data-parent') === key) tr.hidden = !on;
+        } }, open ? '▾' : '▸');
+      tbl.append(h('tr', {}, h('td', {}, toggle, h('span', {}, p.g.group.name)), h('td', {}, pill(p.status, p.sub)), h('td', {}, fmt(p.S)),
+        h('td', { class: 'mut' }, p.Q ? `${p.Q} q` : p.self != null ? `self ${+Number(p.self).toFixed(2)}/10` : 'none'),
         h('td', { class: 'mut' }, nextAction(p, cA, cS, now, tk))));
+      tbl.append(h('tr', { class: 'leafrow', 'data-parent': key, hidden: !open },
+        h('td', { colspan: 5 }, h('div', { class: 'leaflist' }, ls.length ? ls.map(l => h('div', { class: 'leafitem' },
+          h('span', { class: 'leafname', style: `padding-left:${Math.max(0, depthOf(d.nodes, l.node.id) - gd - 1) * 14}px` }, l.node.name),
+          h('span', { class: 'mut' }, l.self != null ? `self ${l.self}/10` : 'unrated'),
+          h('span', { class: 'mut' }, l.done ? 'notes ticked' : 'notes not ticked'),
+          pill(l.status, l.sub))) : h('span', { class: 'mut' }, 'No leaf rows inside this subtopic.')))));
     }
     root.append(h('section', { class: 'panel', style: 'margin-top:12px' }, h('h2', {}, 'Every subtopic'), h('div', { style: 'overflow-x:auto' }, tbl)));
 
@@ -135,8 +164,8 @@ export async function analyticsPage(root) {
       h('div', { style: 'margin-top:8px' }, h('div', { class: 'panel' }, denseTable(res, cA, cS, now)),
         note('Raw score = correct / total across all results. Accuracy = correct / (total − unanswered), from assessments only. First attempts = raw score of first attempts. Question counts are shown so you can judge how much each figure rests on.'))));
 
-    const liveSess = d.sessions.filter(s => !s.removedAt), nowISO = new Date().toISOString().slice(0, 10);
-    const daysAgo = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
+    const liveSess = d.sessions.filter(s => !s.removedAt), nowISO = localISO();
+    const daysAgo = n => { const x = new Date(); x.setDate(x.getDate() - n); return localISO(x); };
     const totalMin = from => liveSess.filter(s => s.date >= from && s.date <= nowISO).reduce((a, s) => a + s.minutes, 0);
     const bySubj = from => { const m = {}; for (const s of liveSess) if (s.date >= from && s.date <= nowISO) m[s.subject] = (m[s.subject] || 0) + s.minutes; return m; };
     const goal = d.goals || {};

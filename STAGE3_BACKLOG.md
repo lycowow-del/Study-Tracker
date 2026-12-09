@@ -1,0 +1,102 @@
+# CPALE Tracker — Stage 3 Backlog (Tickmark)
+
+Source: "3rd development stage" plan. Stage 2 is complete through Sprint 7 (v0.16.0).
+Status legend: `[x]` done, `[ ]` pending, `[~]` in progress.
+
+## Guiding rules
+- Keep the current architecture, UI style, module layout, and stored user data.
+- Make focused changes. No rewrite, no destructive migration.
+- Every release bumps `js/version.js` and the `VERSION` in `sw.js` together.
+- Every new JS/CSS file goes into the `sw.js` `ASSETS` list.
+- User uploads files by hand via GitHub; the agent never pushes or deploys.
+
+---
+
+## Phase 3.0 — Rename and housekeeping
+- [ ] Rename the app to **Tickmark** (it now holds three parts: CPALE tracker, Integ tracker, life/coursework).
+- [ ] Update `manifest.webmanifest` name and short name, `index.html` title, sidebar brand, README.
+- [ ] Keep existing storage keys and data. Only labels change.
+- [ ] Replace the stale "Sprint 7–8 planning interview required" line in `STAGE2_BACKLOG.md`.
+
+## Phase 3.1 — Analytics engine audit and bug fix (document A–E)
+Reference: "Study Tracker – Analytics Engine Audit and Bug Fix".
+
+- [ ] **A. Mastery evidence uses first attempts only.**
+  - First attempts count toward `masteryQ` (20 questions) and `masteryA` (2 assessments).
+  - Repeat attempts never add to the question or assessment thresholds.
+  - Repeat attempts still add to the weighted score with the repeat discount.
+  - One 10-question attempt, repeated, must stay "Too little evidence": 10 questions, 1 assessment.
+- [ ] **B. Keep decimal precision in self-rating rollups.**
+  - Do not round the chapter average to a whole number.
+  - Keep the arithmetic average through analytics; round only for display.
+  - 8,9,10 → 9.0. 8,9,9 → 8.67.
+- [ ] **C. Difficulty filter keeps self-rating evidence.**
+  - Easy / Moderate / Hard keep the matching assessment rows and applicable self-ratings.
+  - Never include assessments from other difficulty levels.
+  - Self-rating still fills uncovered subtopics, as the UI already says.
+- [ ] **D. Strict calendar-date validation.**
+  - Reject impossible dates (2026-99-99, 2026-02-30, 2026-13-01).
+  - Accept leap-year 29 February; reject it in other years.
+  - Invalid dates must not create NaN scores or false Weak labels.
+  - Cover imported and restored records.
+- [ ] **E. Local-time study windows.**
+  - Use local calendar dates for today, the 7-day window, and the 30-day window.
+  - Remove UTC `toISOString()` drift. Test in UTC+8.
+- [ ] **Regression tests** for A–E (minimum cases listed in the document).
+- [ ] Preserve all other analytics behaviour: weights, decay, half-life, thresholds, accuracy, unanswered handling, recent performance, velocity, consistency, retention, calibration, error share, aggregation, dashboard.
+
+## Phase 3.2 — Analytics drill-down (our pending Sprint 8 item)
+- [ ] In "Every subtopic", let a subtopic row expand to show its leaf rows.
+- [ ] Each leaf shows its own self-rating, notes ticks, and a small status chip.
+- [ ] Subtopic score stays the rollup of its leaves.
+- [ ] Optional: flag a weak leaf even when the subtopic average looks fine, and list it in "Start with".
+
+## Phase 3.3 — Calendar tab audit and improvement
+- [ ] Audit what the Calendar page does now: four study blocks, days in the running block, missed work, exam countdown.
+- [ ] Explain Completion, Mastery, Pre-week, and Final-week blocks in the UI and how they drive the Planner.
+- [ ] Improve usability and design; apply the Figma direction.
+- [ ] Keep the Planner link (missed items, block dates).
+
+## Phase 3.4 — Local link integration (office-links.js)
+- [ ] Add `office-links.js` with `toDesktopFileUri` and `isDesktopProtocolLink`.
+- [ ] Strip surrounding quotes from Windows "Copy as path".
+- [ ] Map .doc/.docx → `ms-word:`, .xls/.xlsx/.csv → `ms-excel:`, .ppt/.pptx → `ms-powerpoint:`, .pdf → `microsoft-edge:`.
+- [ ] Use these helpers in `links.js` so local paths are accepted and open the desktop app.
+- [ ] Anchor tags for desktop protocol links must not use `target="_blank"`.
+- [ ] Add `office-links.js` to `sw.js` `ASSETS`; bump versions.
+
+## Phase 3.5 — Second component: BSA Integ tracker (needs interview first)
+- [ ] Separate window/section from the CPALE tracker, shared IndexedDB.
+- [ ] Editable Integ grade calculator per subject: components, weights, passing cut-off.
+- [ ] Raw percentage vs custom transmutation (editable base grade).
+- [ ] "What-if" target score for remaining exams.
+- [ ] Coursework pipeline: multistage checkboxes (Async/Pre-read, Prof Lecture, Reviewer Drill).
+- [ ] Traffic-light confidence tags (Weak, Fair, Mastered).
+- [ ] Optional local OneDrive path via `toDesktopFileUri()`.
+- [ ] Unified to-do list, master calendar, and weekly planner on one tasks store.
+- [ ] Smart filters (Today, Overdue, By Subject); exam countdowns; 7-day planner.
+- [ ] Class schedule per subject, shown on the calendar.
+- [ ] **Interview required:** how the Integ calendar and study blocks share time with the CPALE tracker (same subjects).
+
+## Phase 3.6 — Third window: overall calendar, journal, mood
+- [ ] Overall calendar that mixes CPALE blocks, coursework, and personal events.
+- [ ] Add custom events; link changes to Google Calendar.
+- [ ] Journal.
+- [ ] Mood tracker.
+- [ ] Other recommended features after review.
+
+## Phase 3.7 — Testbank (needs Gemini API key and a service decision)
+- [ ] Upload a test file.
+- [ ] Sort and tag questions with the Gemini API.
+- [ ] Generate a quiz by one topic, a mix of topics, or a whole subject.
+- [ ] Download the quiz as a standalone HTML file.
+
+---
+
+## Open decisions
+- Tickmark: confirm the exact display name and tagline.
+- Analytics order: ship A–E first, then the drill-down, or combine them in one release?
+- Calendar: which block facts and planner links matter most to you?
+- Integ tracker: shared calendar and study-hour rules (interview).
+- Testbank: Gemini API key saved as a project secret; confirm the model and file types.
+- OneDrive (from Stage 2): app folder vs full drive; personal vs work/school account.

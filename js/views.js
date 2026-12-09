@@ -188,13 +188,15 @@ export async function syllabus(root) {
     const msg = n.kind === 'file' ? `Remove "${nodeTitle(n)}"?` : `Remove "${nodeTitle(n)}" with ${fs.length} file(s) (${t} ticked)?`;
     if (confirm(msg + ' You can restore it from Settings > Recently removed.')) run(() => db.putMany('nodes', markRemoved(nodes, n.id, new Date().toISOString())), 'remove');
   };
-  // Clickable notes links. Local paths cannot be opened by a browser, so they get Copy instead of Open.
+  // Clickable notes links. Office paths open the desktop app; other local paths get Copy instead of Open.
   const linkCell = (n, r) => {
     const c = classifyLink(r.link);
     const inp = h('input', { type: 'text', class: 'link', placeholder: 'notes link', value: r.link || '', 'aria-label': 'Notes link: ' + nodeTitle(n) });
     inp.addEventListener('change', () => saveRec(n.id, { link: inp.value.trim() }));
     const wrap = h('div', { class: 'lk' }, inp);
     if (c.kind === 'web') wrap.append(h('a', { class: 'btnlink', href: c.href, target: '_blank', rel: 'noopener noreferrer', title: c.href }, 'Open'));
+    // No target here: a desktop link must stay in this tab so Windows opens the app without a blank tab.
+    else if (c.kind === 'desktop') wrap.append(h('a', { class: 'btnlink', href: c.href, title: 'Open in the desktop app' }, 'Open in app'));
     else if (c.kind === 'local') {
       const b = h('button', { class: 'warn', title: c.msg }, 'Copy path');
       b.addEventListener('click', async () => {
@@ -263,7 +265,7 @@ export async function syllabus(root) {
       h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n),
           n.ref ? h('span', { class: 'mut', style: 'font-size:11px;font-weight:400' }, '  ' + n.ref) : null),
         selfPick(n),
-        n.kind === 'group' && rr && rr.n ? h('span', { class: 'hc', title: `Average of ${rr.n} rated row(s) inside` }, `Ø ${rr.avg}/10`) : null,
+        n.kind === 'group' && rr && rr.n ? h('span', { class: 'hc', title: `Average of ${rr.n} rated row(s) inside` }, `Ø ${+Number(rr.avg).toFixed(2)}/10`) : null,
         h('span', { class: 'hc' }, `${p.done} of ${p.total}`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, tosLabel(n)) : ''),
         (rec[n.id] && rec[n.id].self) ? h('span', { class: 'selfb', title: `Your confidence: ${rec[n.id].self}/10` }, `${rec[n.id].self}/10`) : null,
         own && unrated.length ? h('button', { title: `Copy ${own}/10 to the ${unrated.length} unrated row(s) inside`, onclick: () => copyDown(n, own) }, '↓ rating') : null,

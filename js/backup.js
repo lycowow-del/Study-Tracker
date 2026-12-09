@@ -1,4 +1,5 @@
 // Pure backup/CSV/reminder logic (no DOM or IndexedDB) so it can be tested in Node.
+import { isDate } from './sprint2.js';
 export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan'];
 const KEY = { meta: 'key', settings: 'key' };
 export function validateBackup(text, curVersion) {
@@ -24,6 +25,13 @@ export function validateBackup(text, curVersion) {
     out.stores[n] = good;
   }
   if (out.errors.length) return out;
+  // An imported assessment with an impossible date would poison every score, so it is skipped with a warning.
+  const badDates = out.stores.assessments.filter(a => !isDate(a.date));
+  if (badDates.length) {
+    out.warnings.push(`${badDates.length} assessment(s) with an invalid date will be skipped.`);
+    const bad = new Set(badDates.map(a => a.id));
+    out.stores.assessments = out.stores.assessments.filter(a => !bad.has(a.id));
+  }
   const rids = new Set(out.stores.rounds.map(r => r.id)), aids = new Set(out.stores.assessments.map(r => r.id));
   const sc = out.stores.screenings.filter(s => rids.has(s.roundId));
   if (sc.length < out.stores.screenings.length) { out.warnings.push(`${out.stores.screenings.length - sc.length} screening record(s) without a round will be skipped.`); out.stores.screenings = sc; }

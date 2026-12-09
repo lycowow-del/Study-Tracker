@@ -5,8 +5,9 @@ export const DEFAULT_ANALYTICS = { halfLifeDays: 60, repeatFactor: 0.5, masteryQ
 // score without ever being counted as questions, and measured results still outrank it.
 export const SELF_WEIGHT = 3;
 const DAY = 864e5;
-export const dayNum = d => Math.floor(Date.parse(d + 'T00:00:00Z') / DAY);
-export const ageDays = (date, now) => Math.max(0, todayNum(now) - dayNum(date));
+export const dayNum = d => { const t = Date.parse(String(d ?? '') + 'T00:00:00Z'); return Number.isFinite(t) ? Math.floor(t / DAY) : NaN; };
+// An invalid or missing date is treated as today, so it can never turn a score into NaN or a false Weak label.
+export const ageDays = (date, now) => { const n = dayNum(date); return Number.isFinite(n) ? Math.max(0, todayNum(now) - n) : 0; };
 // weight factor of one item = attempt factor x 0.5^(age / half-life); multiply by questions for its full weight
 export const factor = (it, c, now) => (it.attempt === 'repeat' ? c.repeatFactor : 1) * Math.pow(0.5, ageDays(it.date, now) / c.halfLifeDays);
 const sum = (a, f) => a.reduce((x, i) => x + f(i), 0);
@@ -24,7 +25,7 @@ export function buildEvidence({ assessments, rows, progress, prog, nodes, skipTy
   const W = Number(cA.selfWeight) > 0 ? Number(cA.selfWeight) : SELF_WEIGHT;
   const all = Array.isArray(progress) ? progress : Object.values(progress || prog || {});
   const P = Array.isArray(nodes) && nodes.length
-    ? [...selfRollup(nodes, all)].map(([id, a]) => ({ id, self: Math.round(a.avg), updatedAt: a.updatedAt }))
+    ? [...selfRollup(nodes, all)].map(([id, a]) => ({ id, self: a.avg, updatedAt: a.updatedAt }))
     : all;
   for (const p of P) {
     const v = Number(p && p.self), rating = Number.isFinite(v) && v >= 1 && v <= 10 ? v : null;
@@ -56,16 +57,19 @@ export function statsFor(items, cA, cS, now) {
   // The self-rating keeps its own weight and never fades: it is your current judgement, not a result.
   for (const i of selfs) { wc += i.correct; wt += i.total; }
   const S = pct(wc, wt), asm = measured.filter(i => i.kind === 'assessment'), first = measured.filter(i => i.attempt === 'first'), recent = measured.filter(i => ageDays(i.date, now) <= cA.recentDays);
+  // Mastery evidence is first attempts only: a repeat attempt may lift the score, but it is not new evidence.
+  const Qm = sum(first, i => i.total), Am = new Set(first.map(i => i.source)).size;
   const rating = selfs.length ? selfs[selfs.length - 1].rating : null;
-  return { Q, A, S, self: rating, selfOnly: selfs.length > 0 && measured.length === 0,
+  return { Q, A, Qm, Am, S, self: rating, selfOnly: selfs.length > 0 && measured.length === 0,
     raw: pct(sum(measured, i => i.correct), Q), accuracy: pct(sum(asm, i => i.correct), sum(asm, i => i.total - i.unanswered)),
     unansweredRate: pct(sum(asm, i => i.unanswered), sum(asm, i => i.total)), firstAcc: pct(sum(first, i => i.correct), sum(first, i => i.total)),
-    recent: pct(sum(recent, i => i.correct), sum(recent, i => i.total)), recentQ: sum(recent, i => i.total), lastDate: measured.reduce((m, i) => i.date > m ? i.date : m, ''), ...classify(S, Q, A, cA, cS, selfs.length > 0) };
+    recent: pct(sum(recent, i => i.correct), sum(recent, i => i.total)), recentQ: sum(recent, i => i.total), lastDate: measured.reduce((m, i) => i.date > m ? i.date : m, ''), ...classify(S, Qm, Am, cA, cS, selfs.length > 0) };
 }
 // groups: [{group:{id}, topic, files, size}] from screenGroups(). difficulty filter keeps only assessment items with that rating.
 export function analyze({ groups, items, excluded, cA, cS, now, difficulty = '' }) {
   const gs = new Set(groups.map(g => g.group.id));
-  const use = items.filter(i => gs.has(i.groupId) && (!difficulty || (i.kind === 'assessment' && i.difficulty === difficulty)));
+  // A self-rating has no difficulty, so it stays available for uncovered subtopics when a filter is on.
+  const use = items.filter(i => gs.has(i.groupId) && (!difficulty || i.kind === 'self' || (i.kind === 'assessment' && i.difficulty === difficulty)));
   const by = new Map(); for (const i of use) (by.get(i.groupId) || by.set(i.groupId, []).get(i.groupId)).push(i);
   const per = groups.map(g => ({ g, excluded: excluded[g.group.id] || 0, ...statsFor(by.get(g.group.id) || [], cA, cS, now) }));
   const counts = { Mastered: 0, Developing: 0, Weak: 0, 'Too little evidence': 0, notStarted: 0, tentative: 0, selfRated: 0, strongSoFar: 0 };
@@ -87,12 +91,13 @@ export function bucket(items, keyFn) {
       accuracy: pct(sum(a, i => i.correct), sum(a, i => i.total - i.unanswered)), first: pct(sum(f, i => i.correct), sum(f, i => i.total)) }; });
 }
 export function nextAction(p, cA, cS, now, ticked) {
+  const Qm = p.Qm ?? p.Q, Am = p.Am ?? p.A;
   if (p.status === 'Weak') return `Review ${p.g.size} notes files (${ticked} ticked), practice, then retest`;
   if (p.status === 'Developing') return `Practice, then retest after at least ${cA.retentionDays} days`;
-  if (p.sub === 'Self-rated') return `You rated this ${p.self}/10. Sit a short quiz on it when you can to confirm`;
+  if (p.sub === 'Self-rated') return `You rated this ${+Number(p.self).toFixed(2)}/10. Sit a short quiz on it when you can to confirm`;
   if (p.status === 'Mastered') { const age = ageDays(p.lastDate, now); return age > cA.recentDays ? `Retention check due: last evidence ${age} days ago` : 'Maintain; retest later to confirm retention'; }
-  if (p.sub === 'Strong so far') return `Strong so far. Log about ${Math.max(0, cA.masteryQ - p.Q)} more questions and ${Math.max(0, cA.masteryA - p.A)} more assessment(s) to confirm mastery`;
-  return `Log an assessment covering this subtopic (about ${Math.max(0, cS.minQ - p.Q)} more questions for a usable score)`;
+  if (p.sub === 'Strong so far') return `Strong so far. Log about ${Math.max(0, cA.masteryQ - Qm)} more questions and ${Math.max(0, cA.masteryA - Am)} more assessment(s) to confirm mastery`;
+  return `Log an assessment covering this subtopic (about ${Math.max(0, cS.minQ - Qm)} more questions for a usable score)`;
 }
 
 // ---- Package 6B ----

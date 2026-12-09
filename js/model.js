@@ -1,5 +1,6 @@
 // Pure functions (no DOM/IndexedDB) so they can be tested in Node.
 import { chapterCode, childCode, nodeCode } from './syllabus-edit.js';
+import { isDate } from './sprint2.js';
 export const COUNTED = new Set(['Core', 'Visitor', 'Gap']); // Optional and Reserved are shown but not counted
 export const SUBJECTS = ['FAR', 'AFAR', 'RFBT', 'TAX', 'AUD', 'MAS'];
 export const DEFAULT_FLAGS = [
@@ -171,7 +172,7 @@ export function overall(rows) {
 }
 export function validateAssessment(d, rows, ec) {
   if (!String(d.name || '').trim()) return { ok: false, msg: 'Enter a name.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return { ok: false, msg: 'Enter a valid date.' };
+  if (!isDate(d.date)) return { ok: false, msg: 'Enter a valid date.' };
   if (!rows.length) return { ok: false, msg: 'Add at least one subtopic to the breakdown.' };
   if (new Set(rows.map(r => r.groupId)).size !== rows.length) return { ok: false, msg: 'A subtopic appears twice.' };
   const m = String(d.minutes ?? '').trim(); if (m !== '' && !(Number(m) >= 0)) return { ok: false, msg: 'Minutes must be a number of 0 or more.' };
@@ -229,7 +230,7 @@ export function selfRollup(nodes, prog) {
     const v = Number(p && p.self);
     if (!(Number.isInteger(v) && v >= 1 && v <= 10)) continue;
     const gid = groupOf(p.id), a = agg.get(gid) || { n: 0, sum: 0, avg: null, updatedAt: '' };
-    a.n++; a.sum += v; a.avg = Math.round((a.sum / a.n) * 10) / 10;
+    a.n++; a.sum += v; a.avg = a.sum / a.n;
     if (String(p.updatedAt || '') > a.updatedAt) a.updatedAt = String(p.updatedAt || '');
     agg.set(gid, a);
   }

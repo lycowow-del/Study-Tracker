@@ -1,1 +1,1 @@
-{"type":"module"}
+{"type":"module","packageManager":"pnpm@9.15.0","scripts":{"test":"for f in js/*.js; do node --check \"$f\" || exit 1; done && echo syntax-ok","build":"rm -rf _site dist apps/web/dist && mkdir -p _site dist apps/web/dist && cp -r index.html manifest.webmanifest sw.js css js data icons _site/ && cp -r index.html manifest.webmanifest sw.js css js data icons dist/ && cp -r index.html manifest.webmanifest sw.js css js data icons apps/web/dist/"}}
