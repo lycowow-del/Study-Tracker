@@ -1,0 +1,29 @@
+/* Tickmark — Integ window (Phase 3.5, Release A). Uses the app's existing panel and table styles. */
+.integ-table{width:100%;border-collapse:collapse}
+.integ-table th,.integ-table td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}
+.integ-table th{font-size:.78rem;color:var(--mut);font-weight:600}
+.integ-table input[type=text]{width:100%;min-width:110px}
+.integ-table input[type=number]{width:64px}
+.integ-table td:first-child{min-width:110px}
+.integ-table.cw td{padding:6px 8px}
+.integ-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.integ-settings{margin-top:12px;align-items:end}
+.integ-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.integ-card{background:var(--card2,#f2f1f7);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.integ-card span{font-size:.78rem;color:var(--mut)}
+.integ-card strong{font-size:1.5rem;line-height:1.1}
+.integ-card small{color:var(--mut);font-size:.78rem}
+.integ-card.ok{border-color:#9ed9c2;background:#eaf7f1}
+.integ-card.bad{border-color:#f0b3b3;background:#fdeeee}
+.cw-stage{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
+.cw-stage input{width:17px;height:17px;cursor:pointer}
+.cw-conf{min-width:78px;font-size:.8rem}
+.cw td:first-child{min-width:118px}
+.cw-link{display:flex;gap:4px;margin-top:4px;align-items:center}
+.cw-link input{flex:1;min-width:0!important}
+.cw-link .btnlink,.cw-link .warn{padding:2px 6px;font-size:.75rem;white-space:nowrap}
+.cls td:nth-child(3){white-space:nowrap}
+.tag-weak{background:#fdeeee;border-color:#f0b3b3}
+.tag-fair{background:#fff6e5;border-color:#f0d59b}
+.tag-mastered{background:#eaf7f1;border-color:#9ed9c2}
+@media(max-width:700px){.integ-table{font-size:.85rem}.integ-table input{min-width:60px}}

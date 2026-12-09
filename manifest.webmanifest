@@ -1,7 +1,7 @@
 {
-  "name": "CPALE Tracker",
-  "short_name": "CPALE",
-  "description": "Personal CPALE preparation tracker: syllabus, screening, assessments, analytics and planner. Works offline.",
+  "name": "Tickmark",
+  "short_name": "Tickmark",
+  "description": "Personal study workspace for CPALE, Integ and coursework: syllabus, screening, assessments, analytics and planner. Works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,6 +1,6 @@
-# CPALE Tracker
+# Tickmark
 
-Personal CPALE preparation tracker. Runs entirely in your browser; study data stays on your device.
+Personal study workspace for CPALE, Integ and coursework. Runs entirely in your browser; study data stays on your device.
 
 ## Deploy (GitHub Pages)
 1. Upload all files from this folder to the repository root, keeping the folders (css, js, data, icons, tests) and the root files (index.html, sw.js, manifest.webmanifest).

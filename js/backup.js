@@ -1,12 +1,12 @@
 // Pure backup/CSV/reminder logic (no DOM or IndexedDB) so it can be tested in Node.
 import { isDate } from './sprint2.js';
-export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan'];
+export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan', 'integ', 'coursework', 'classes'];
 const KEY = { meta: 'key', settings: 'key' };
 export function validateBackup(text, curVersion) {
   const out = { ok: false, errors: [], warnings: [], counts: {}, stores: {}, info: {} };
   let o;
   try { o = JSON.parse(text); } catch (e) { out.errors.push('The file is not valid JSON.'); return out; }
-  if (!o || typeof o !== 'object' || Array.isArray(o) || o.app !== 'cpale-tracker') { out.errors.push('This is not a CPALE Tracker backup file.'); return out; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.app !== 'cpale-tracker') { out.errors.push('This is not a Tickmark backup file.'); return out; }
   const mv = Array.isArray(o.meta) ? o.meta.find(m => m && m.key === 'schemaVersion') : null;
   const sv = Number(o.schemaVersion ?? (mv ? mv.value : 1));
   if (!Number.isFinite(sv) || sv < 1) { out.errors.push('The backup has no valid schema version.'); return out; }

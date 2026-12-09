@@ -61,7 +61,7 @@ Source: Sprint planning (S0–S2 complete; S3–S8 and extras pending).
 - [x] Danger-zone copy now states that reset restores all six worksheets and loses syllabus edits
 
 ## Sprint 7–8 — Coursework
-- [ ] (planning interview required before build)
+- [~] Moved to Stage 3, Phase 3.5 (BSA Integ tracker). Planning interview still required.
 
 ## Extras (out of scope for core tracker)
 - Out of scope: cloud sync, accounts, multi-user, push notifications, quizzes/question banks.

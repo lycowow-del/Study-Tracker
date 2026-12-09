@@ -1,4 +1,4 @@
-# CPALE Tracker — Stage 3 Backlog (Tickmark)
+# Tickmark — Stage 3 Backlog
 
 Source: "3rd development stage" plan. Stage 2 is complete through Sprint 7 (v0.16.0).
 Status legend: `[x]` done, `[ ]` pending, `[~]` in progress.
@@ -13,10 +13,10 @@ Status legend: `[x]` done, `[ ]` pending, `[~]` in progress.
 ---
 
 ## Phase 3.0 — Rename and housekeeping
-- [ ] Rename the app to **Tickmark** (it now holds three parts: CPALE tracker, Integ tracker, life/coursework).
-- [ ] Update `manifest.webmanifest` name and short name, `index.html` title, sidebar brand, README.
-- [ ] Keep existing storage keys and data. Only labels change.
-- [ ] Replace the stale "Sprint 7–8 planning interview required" line in `STAGE2_BACKLOG.md`.
+- [x] Rename the app to **Tickmark** (it now holds three parts: CPALE tracker, Integ tracker, life/coursework).
+- [x] Update `manifest.webmanifest` name and short name, `index.html` title, sidebar brand, README.
+- [x] Keep existing storage keys and data. Only labels change.
+- [x] Replace the stale "Sprint 7–8 planning interview required" line in `STAGE2_BACKLOG.md`.
 
 ## Phase 3.1 — Analytics engine audit and bug fix (document A–E)
 Reference: "Study Tracker – Analytics Engine Audit and Bug Fix".
@@ -65,18 +65,24 @@ Reference: "Study Tracker – Analytics Engine Audit and Bug Fix".
 - [ ] Anchor tags for desktop protocol links must not use `target="_blank"`.
 - [ ] Add `office-links.js` to `sw.js` `ASSETS`; bump versions.
 
-## Phase 3.5 — Second component: BSA Integ tracker (needs interview first)
-- [ ] Separate window/section from the CPALE tracker, shared IndexedDB.
-- [ ] Editable Integ grade calculator per subject: components, weights, passing cut-off.
-- [ ] Raw percentage vs custom transmutation (editable base grade).
-- [ ] "What-if" target score for remaining exams.
-- [ ] Coursework pipeline: multistage checkboxes (Async/Pre-read, Prof Lecture, Reviewer Drill).
-- [ ] Traffic-light confidence tags (Weak, Fair, Mastered).
-- [ ] Optional local OneDrive path via `toDesktopFileUri()`.
+## Phase 3.5 — Second component: BSA Integ tracker
+Interview answers (locked): same-app tab and database; one shared weekly hour budget (free hours = availability − classes); one calendar with filters; one shared 1–10 topic rating; classes are fixed busy time; 7-day and 2-week planner; classes repeat weekly for the term.
+
+### Release A (0.22.0, shipped)
+- [x] Separate window/section from the CPALE tracker, shared IndexedDB.
+- [x] Editable Integ grade calculator per subject: components, weights, passing cut-off.
+- [x] Raw percentage vs custom transmutation (editable base grade).
+- [x] "What-if" target score for remaining exams.
+- [x] Coursework pipeline: multistage checkboxes (Async/Pre-read, Prof Lecture, Reviewer Drill).
+- [x] Traffic-light confidence tags (Weak, Fair, Mastered), mapped to the shared 1–10 rating.
+- [x] Optional local OneDrive path via `toDesktopFileUri()`.
+- [x] Class schedule per subject (day, start, end, room, term).
+
+### Release B (next)
 - [ ] Unified to-do list, master calendar, and weekly planner on one tasks store.
-- [ ] Smart filters (Today, Overdue, By Subject); exam countdowns; 7-day planner.
-- [ ] Class schedule per subject, shown on the calendar.
-- [ ] **Interview required:** how the Integ calendar and study blocks share time with the CPALE tracker (same subjects).
+- [ ] Smart filters (Today, Overdue, By Subject); exam countdowns; 7-day and 2-week planner.
+- [ ] Classes on the calendar; free hours after classes feed the CPALE planner.
+- [ ] Shared hour budget across both trackers.
 
 ## Phase 3.6 — Third window: overall calendar, journal, mood
 - [ ] Overall calendar that mixes CPALE blocks, coursework, and personal events.
