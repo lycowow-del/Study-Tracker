@@ -230,3 +230,13 @@ refuse to plan the same hour twice.
 - Saved INTEG plan items can be ticked, started in Study, or removed.
 - Saved CPALE plan minutes are subtracted, so the two plans do not claim the same hour twice.
 - Manual per-day hours for each side are still open.
+
+---
+
+## 18. Changes shipped in 0.30.0 (2026-12-10)
+
+- Calendar **All** filter is now the master view. It shows CPALE plan items, INTEG tasks, classes, assessments, the exam and term dates.
+- New **Assessments** filter on the Calendar.
+- **Google Calendar (.ics)** button on the Calendar. It downloads a calendar file with tasks, assessments, classes, exam, term dates and both plans. Import it into Google Calendar to see it on your phone. It is a one-way copy; export again after big changes.
+- Personal page is now a **Journal** with a mood check (1–5) and a 14-day mood strip. Entries stay on the device.
+- Custom personal events are still open.

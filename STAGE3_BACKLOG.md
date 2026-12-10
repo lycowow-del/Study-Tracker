@@ -97,18 +97,18 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 ## Phase 3.6 — Third window: master calendar, journal, mood
 
 ### Calendar sync (user request, 2026-12-09)
-- [ ] The master calendar must reflect to Google Calendar, so deadlines and events can be checked on a phone.
-- [ ] One-way or two-way sync decision needed (start with one-way export, then review).
-- [ ] Keep the app calendar as the source of truth; Google Calendar is a mirror.
+- [x] The master calendar can be copied to Google Calendar with a **Google Calendar (.ics)** download. It includes tasks, assessments, classes, exam dates, term dates, the CPALE plan and the INTEG plan. You import the file once, then it shows on your phone.
+- [x] One-way copy chosen for now. Two-way sync needs a Google sign-in and a server, so it is not built.
+- [x] The app calendar stays the source of truth. Google Calendar is a mirror. Export again after big changes.
 
 ### Contradictions resolved in 0.25.0 (audit vs. Freebuild Brief)
 - The audit suggested merging Planner and Calendar into one page with two tabs. The Freebuild Brief says keep them separate. **Decision: keep separate.** Do not merge.
 - The audit suggested moving Study goals from Settings into Planner. The 0.25.0 build kept them in Settings. **Decision: leave in Settings for now.**
 - The audit suggested one results table with a scope switch. The Freebuild Brief wants a dedicated INTEG results view. **Decision: keep the dedicated INTEG results tab.**
-- [ ] Master calendar (the 3rd separate part) that mixes CPALE blocks, Integ calendar items, and personal events.
-- [ ] Add custom events; link changes to Google Calendar.
-- [ ] Journal.
-- [ ] Mood tracker.
+- [x] Master view on the Calendar page: the **All** filter mixes CPALE blocks, INTEG items, classes, tasks, assessments and personal events. No third page was needed.
+- [ ] Add custom personal events.
+- [x] Journal with a date, text and mood (1–5).
+- [x] Mood tracker with a 14-day strip.
 - [ ] Other recommended features after review.
 
 ## Phase 3.8.0 — Re-assess the two panels before adding a third (do this first)

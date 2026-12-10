@@ -11,8 +11,44 @@ const bar = p => h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` })
 const ask = (m, d = '') => { const v = prompt(m, d); return v && v.trim() ? v.trim() : null; };
 let curSubj = 'FAR';
 export const getSubj = () => curSubj;
+const MOODS = [[1, 'Low'], [2, 'Down'], [3, 'Okay'], [4, 'Good'], [5, 'Great']];
 export async function personal(root) {
-  root.replaceChildren(h('h1', {}, 'Personal'), h('p', { class: 'mut' }, 'Personal tasks and tracking are coming soon.'));
+  const S = { date: localISO(), mood: 3, text: '' };
+  let entries = [];
+  const load = async () => { const rec = (await db.get('settings', 'journal')) || {}; entries = Array.isArray(rec.entries) ? rec.entries : []; };
+  const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
+  const draw = () => {
+    const date = h('input', { type: 'date', value: S.date, 'aria-label': 'Journal date' });
+    date.addEventListener('change', () => { S.date = date.value; });
+    const mood = h('select', { 'aria-label': 'Mood' }, MOODS.map(([v, l]) => h('option', { value: v, selected: v === S.mood }, `${v} · ${l}`)));
+    mood.addEventListener('change', () => { S.mood = Number(mood.value); });
+    const text = h('textarea', { rows: 4, placeholder: 'What happened today? What do you want to remember?', style: 'width:100%', 'aria-label': 'Journal entry' });
+    text.addEventListener('input', () => { S.text = text.value; });
+    const add = () => {
+      const body = S.text.trim();
+      if (!body) { toast('Write something first.', 'err'); return; }
+      const e = { id: 'j' + Date.now().toString(36), date: S.date, mood: S.mood, text: body, createdAt: new Date().toISOString() };
+      run(async () => { await db.put('settings', { key: 'journal', entries: [e, ...entries] }); S.text = ''; }, 'add journal entry');
+    };
+    const days = [];
+    for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(localISO(d)); }
+    const moodOf = iso => { const e = entries.find(x => x.date === iso); return e ? e.mood : null; };
+    const strip = h('div', { class: 'mood-strip' }, ...days.map(iso => {
+      const m = moodOf(iso);
+      return h('div', { class: 'mood-cell' + (m ? ' mood-' + m : ''), title: `${iso}${m ? ' · ' + (MOODS.find(x => x[0] === m) || [])[1] : ''}` }, h('span', {}, iso.slice(8)), h('b', {}, m ? String(m) : '·'));
+    }));
+    const list = [...entries].sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    root.replaceChildren(h('h1', {}, 'Personal'),
+      h('p', { class: 'mut' }, 'A short journal and a simple mood check. It stays on this device.'),
+      h('section', { class: 'panel' },
+        h('h2', {}, 'Mood, last 14 days'), strip,
+        h('p', { class: 'mut', style: 'margin-bottom:0' }, 'One number a day: 1 low, 5 great. A day without an entry shows a dot.'),
+        h('div', { class: 'journal-form' }, h('label', {}, 'Date', date), h('label', {}, 'Mood', mood), h('label', { class: 'journal-body' }, 'Entry', text), h('button', { class: 'btn-primary', onclick: add }, '+ Save entry'))),
+      h('section', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Journal (${list.length})`),
+        list.length ? list.map(e => h('article', { class: 'journal-entry' }, h('div', {}, h('b', {}, e.date), h('span', { class: 'mood-chip mood-' + e.mood }, `${e.mood} · ${(MOODS.find(x => x[0] === e.mood) || [])[1] || ''}`)),
+          h('p', {}, e.text), h('button', { onclick: () => { if (confirm('Delete this entry?')) run(async () => { await db.put('settings', { key: 'journal', entries: entries.filter(x => x.id !== e.id) }); }, 'delete journal entry'); } }, 'Delete'))) : h('p', { class: 'mut' }, 'No entries yet. Write the first one above.')));
+  };
+  try { await load(); draw(); } catch (e) { report(e, 'personal'); }
 }
 export const setSubj = s => { curSubj = s; };
 
