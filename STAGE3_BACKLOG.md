@@ -200,9 +200,64 @@ CPALE keeps a floor, so the boards are never pushed to zero when Integ work expa
 - [ ] Integ Calendar shows Integ items by default, with a CPALE switch.
 - [ ] Master Calendar (3.6) shows everything.
 
+## Phase 3.8.5 — Your notes numbering and the official TOS weights (user decision, 2026-12-10)
+User decision: the FAR tree in `LECPA_TOS_Topics_and_Items-v2_my.xlsx` is **final**. It follows the lecture notes and the subtopic level used in INTEG and the review centers. It will not match the BOA TOS arrangement.
+
+- [x] FAR keeps the user's refs and groups exactly. Do not renumber, merge or re-sort FAR to match BOA.
+- [ ] The user's tree is the main Syllabus tree for FAR. The official BOA TOS is a **reference table only**, not a second editable tree.
+- [ ] Keep the official TOS weights in a separate stored table (`data/tos-official.json` or a settings record).
+- [ ] Add a mapping table: each user group points to one or more official TOS topics, with a weight share.
+- [ ] A group may mix official topics. The user enters the split by hand; the app does not guess.
+- [ ] Planner uses the mapped weight in the existing topic-weight formula. Unmapped groups fall back to the parent weight, then to 1, and show a warning.
+- [ ] Show a read-only **TOS weights** panel with the official table and mapping coverage. Do not add a second editable Syllabus tab.
+- [ ] Other subjects keep the BOA tree until the user finishes their own numbering for that subject.
+- [ ] Import FAR only after the mapping screen exists, so no tick or note is lost.
+
 ### Open questions for 3.8
 - [ ] Does an Integ plan hour also count as CPALE study in Analytics, or only as Integ study?
 - [ ] How is the Integ share set when not manual: a fixed number of hours per week, a percentage of free hours, or the time needed for the next Integ deadline?
+
+## Phase 3.8.6 — Pre-launch UI overhaul (user notes, 2026-12-10) — shipped in 0.31.0
+See `STAGE3_AUDIT.md` section 20 for the recorded notes and section 21 for what shipped.
+
+- [x] **Mood = emoji.** The 1–5 words are now emoji faces. The stored 1–5 values are unchanged.
+- [x] **Journal history = collapsed.** Each entry shows the date and mood; the body opens on click.
+- [x] **Master calendar can add work.** Add a task and add a personal event from the Calendar. Tick a task there. The Focus link stays.
+- [x] **Month and 2-week views.** One switch on the one Calendar.
+- [x] **Remove the task/To-do duplicate.** The INTEG To-do tab is gone. The Tasks page has a track filter and owns the list.
+- [x] **One calendar.** The INTEG Calendar tab is gone. The Workspace Calendar is the only calendar.
+- [x] **One planner.** The INTEG Planner and Week tabs are gone. The Workspace Planner has a CPALE scope and an INTEG scope, with the existing hour logic.
+- [x] **Personal filter is filled.** Custom personal events can be added from the Calendar and from Personal. They show under the Personal filter.
+- [x] **`.ics` export** includes personal events.
+- [x] **Planner is editable.** The suggested plan and the saved plan can be edited by hand: minutes, subject (INTEG), and remove a row. Manual availability per day is still open.
+- [ ] **Fix the other duplicates:** Calendar recovery vs Tasks overdue, Settings goals vs planner availability, Rate vs Syllabus rating, assessment types vs grade components.
+
+## Phase 3.8.7 — One allocation rule and manual plan edits — shipped in 0.32.0
+Recorded from the user architecture review, 2026-12-10.
+
+- [x] **One allocation function.** `allocateDay()` in `planner.js` is the only place that computes availability, classes, free time, INTEG request, CPALE floor, planned hours, targets and over-budget.
+- [x] **Floor is protected.** INTEG gets the smaller of its request and the room above the CPALE floor. A saved CPALE plan also reserves its own hours. The CPALE Planner and the INTEG Planner use the same result.
+- [x] **One over-budget warning.** The Planner reads `overBudget` and `shortfallMin` from the same function. It no longer has its own calculation.
+- [x] **Weekly INTEG override is explicit.** The setting now says it is a daily value applied to every day in the week.
+- [x] **Manual plan edit.** Suggested CPALE items and suggested INTEG days can change minutes, change subject, or be removed before saving. Saved plan items can change minutes too.
+- [x] **Assessment index.** Schema 8 adds an `assessmentId` index on `assessmentRows`. Save and purge read only the rows for one assessment.
+- [ ] **Recommendation ownership.** `reco.js` decides priority. Overview shows the top 3. Planner turns priority into work. Analytics explains why a topic is weak. Recorded, not refactored yet.
+- [ ] **Shared assessment infrastructure.** One store and one calculation stay the rule. INTEG Results is a presentation of shared results. Recorded, not refactored yet.
+- [ ] **Interfaces stay thin.** Every page applies filters and presentation only. Shared engines do the calculation. This is the target for later cleanup.
+
+## Phase 3.9 — Shared data server (last; user decision 2026-12-10)
+Goal: the laptop and the phone share the same data and changes. Do this **last**, after the app features and the Testbank.
+
+- [ ] Choose the backend. Free tiers fit 1 user and 3 users: Supabase or Firebase. A small VPS is about $5 a month and does not change with 3 users.
+- [ ] Add a login or a private device link, so only you can read the data.
+- [ ] Move the local data model to a shared database, or add a sync copy. Keep IndexedDB for offline use.
+- [ ] Add a sync layer: push local changes, pull remote changes, retry when offline.
+- [ ] Set conflict rules for edits made on two devices at the same time.
+- [ ] Keep HTTPS and automatic backups.
+- [ ] Check the free-tier limits and the pause policy before the first real use.
+- [ ] Google Calendar auto sync can be added after this, with the Google API. It is not part of the first server step.
+
+Cost note: 1 user = no payment on a free tier. 3 users = still no payment; the data is small. Pay only for a custom domain, a paid backup plan, or your own VPS.
 
 ## Phase 3.7 — Testbank (needs Gemini API key and a service decision)
 - [ ] Upload a test file.
@@ -223,6 +278,13 @@ Order follows the audit: fix the current pages first, then add the Integ views, 
 | **0.28.0** | 3.8.2 Integ month calendar: month grid, count per day, click a day, scheduled vs scored assessments, Unscheduled strip. | Needed before the Integ planner. |
 | **0.29.0** | 3.8.3 Integ planner: Integ allocation first, CPALE floor second, Auto or Manual, overlap guard. | The main Integ feature. |
 | **0.30.0** | 3.6 master calendar (scope All), Google Calendar mirror, journal, mood. | Last, because it depends on the calendars above. |
+| **0.30.1** | Fix the stale Calendar block guide. Close the old backlog items that are already done. | Small truth fix before new work. |
+| **0.31.0** (done) | One calendar (month / 2-week), add task and event, one planner with two scopes, one task surface, emoji mood, collapsed journal. | User notes, 2026-12-10. |
+| **0.32.0** (done) | Manual edit of the suggested and saved plan; one allocation rule; assessment-row index. | The floor and the warning now use one calculation. |
+| **0.33.0** | Your FAR notes tree + official TOS weight mapping. | FAR is final. Planning must use the official weights without changing your refs. |
+| **0.34.0** | Manual availability per day for CPALE and INTEG. | The plan can be edited, but the day's available hours are still a weekly default. |
+| **3.7** | Testbank, after the Gemini key is saved. | Needs an API key. |
+| **3.9** | Shared data server and device sync. | Last. Do it after the app is stable. |
 
 Definition of done for each release: versions synced, `sw.js` assets updated, smoke and model checks pass, flat zip packed.
 

@@ -24,6 +24,34 @@ export const integBudgetFor = (cfg, date) => {
 };
 // What the CPALE planner may use: free hours minus Integ's share, never below zero.
 export const cpaleFreeHours = (cfg, date, classes = [], term = null) => Math.max(0, freeHours(cfg, date, classes, term) - integBudgetFor(cfg, date));
+
+// One allocation rule for every planner and every calendar.
+// Free = availability - classes. The CPALE floor is protected first. INTEG gets the smaller of
+// its request and the room left above the floor. A saved CPALE plan also reserves its own hours.
+// All values are minutes.
+export function allocateDay({ cfg, date, classes = [], term = null, cpalePlan = [], integPlan = [] }) {
+  const sum = list => list.filter(p => p.date === date && !p.done && !p.removedAt).reduce((a, p) => a + (Number(p.minutes) || 0), 0);
+  const availableMin = Math.max(0, Math.round((cfg.hours[weekdayOf(date)] || 0) * 60));
+  const classMin = Math.max(0, Math.round(classHoursOn(date, classes, term) * 60));
+  const freeMin = Math.max(0, availableMin - classMin);
+  const integRequestedMin = Math.max(0, Math.round(integBudgetFor(cfg, date) * 60));
+  const cpaleFloorMin = Math.max(0, Math.round((cfg.cpaleFloor ?? 1.5) * 60));
+  const cpalePlannedMin = sum(cpalePlan);
+  const integPlannedMin = sum(integPlan);
+  const cpaleReservedMin = Math.max(cpaleFloorMin, cpalePlannedMin);
+  const integRoomMin = Math.max(0, freeMin - cpaleReservedMin);
+  const integTargetMin = Math.min(integRequestedMin, integRoomMin);
+  const cpaleTargetMin = Math.max(0, freeMin - integTargetMin);
+  const totalRequestMin = integRequestedMin + cpaleFloorMin;
+  return {
+    availableMin, classMin, freeMin, integRequestedMin, cpaleFloorMin, cpalePlannedMin, integPlannedMin,
+    cpaleReservedMin, integRoomMin, integTargetMin, cpaleTargetMin,
+    unallocatedMin: Math.max(0, freeMin - integTargetMin - cpaleTargetMin),
+    cpaleShortfallMin: Math.max(0, cpaleFloorMin - cpaleTargetMin),
+    overBudget: totalRequestMin > freeMin + 1e-9,
+    shortfallMin: Math.max(0, totalRequestMin - freeMin)
+  };
+}
 // Weight of a subtopic = (Strong cut-off - score) x counted notes files x exam weight (E17: the sheet's
 // TOS weight, or 1 where a sheet has none). Unknown score is treated as the Weak cut-off.
 export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size * tosFactor(t);
@@ -36,11 +64,11 @@ export function split(units, weights) {
   return base;
 }
 // subjects: [{id, topics:[{gid,name,size,ticked,S}]}]; due: [{id,subject,name,priority}] retests already ranked.
-export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null }) {
+export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null, cpalePlan = [] }) {
   const days = [];
   for (let i = 0; i < horizon; i++) {
-    const date = addDays(start, i), free = cpaleFreeHours(cfg, date, classes, term);
-    if (free > 0) days.push({ date, hours: free, classMin: classHoursOn(date, classes, term) * 60 });
+    const date = addDays(start, i), alloc = allocateDay({ cfg, date, classes, term, cpalePlan }), free = alloc.cpaleTargetMin / 60;
+    if (free > 0) days.push({ date, hours: free, classMin: alloc.classMin, alloc });
   }
   const subs = subjects.map(s => ({ ...s, ws: s.topics.map(t => ({ t, w: topicWeight(t, cS) })).filter(x => x.w > 0) })).filter(s => s.ws.length);
   const need = subs.map(s => s.ws.reduce((a, x) => a + x.w, 0)), total = need.reduce((a, b) => a + b, 0);

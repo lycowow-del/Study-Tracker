@@ -240,3 +240,140 @@ refuse to plan the same hour twice.
 - **Google Calendar (.ics)** button on the Calendar. It downloads a calendar file with tasks, assessments, classes, exam, term dates and both plans. Import it into Google Calendar to see it on your phone. It is a one-way copy; export again after big changes.
 - Personal page is now a **Journal** with a mood check (1–5) and a 14-day mood strip. Entries stay on the device.
 - Custom personal events are still open.
+
+---
+
+## 19. Notes numbering decision (2026-12-10)
+
+- The FAR tree from the user's workbook is final. It follows the lecture notes and the subtopic level used in INTEG and the review centers.
+- It will not match the BOA TOS arrangement. Do not renumber or merge it.
+- The official BOA TOS stays as a stored weight reference, not a second editable syllabus.
+- A mapping table links each user group to one or more official topics, with a manual weight share when a group mixes topics.
+- The Planner uses the mapped weight. Unmapped groups fall back to the parent weight, then to 1, with a warning.
+- Other subjects keep the BOA tree until the user finishes their own numbering for that subject.
+
+---
+
+## 20. Pre-launch UI notes (user, 2026-12-10)
+
+These are written down before launch. They are not built yet.
+
+### 20.1 The seven notes
+
+1. **Mood uses emoji.** Replace the 1–5 words and numbers with emoji faces. Keep the same 1–5 values in storage, so old entries still work.
+2. **Journal history is too long.** Show the date and mood only. Make the body collapsible per entry. Open one entry at a time, or open all.
+3. **Calendar overhaul.** The user does not like the current Calendar. They want a master calendar, and they want to add events and tasks from it.
+4. **Planner is not editable.** The INTEG planner and the CPALE planner do not let the user edit or set the plan by hand. The user does not like this. Manual per-day hours are still open.
+5. **Tasks and To-do are redundant.** The shared Tasks page and the INTEG To-do tab do the same job.
+6. **Swap the calendars (option).** Move the INTEG calendar to the main Calendar. Move the current Calendar to the INTEG planner. This is not final. It reverses the 0.25.0 decision to keep Planner and Calendar separate, so confirm it before the build.
+7. **Merge the calendar views.** A task on the main calendar should open Focus. The calendar should switch between a **month** view and the **2-week focus** view.
+
+### 20.2 Other redundancy found
+
+| # | Redundancy | Where | Fix |
+|---|---|---|---|
+| 1 | The **Week** tab repeats the planner, the task list and the calendar. It has no save. | INTEG › Week | Remove it after the planner can do manual hours. |
+| 2 | Three task surfaces: Tasks page, INTEG To-do, and task rows on the Calendar. Only the first two can add or tick. | Workspace, INTEG, Calendar | One task list with one add form. Calendar shows the same list and can tick and add. |
+| 3 | Two calendar looks: the Calendar uses day cards over a study block. INTEG uses a month grid. | Calendar, INTEG › Calendar | One month grid with a scope filter and a **Month / 2-week** switch. |
+| 4 | Two planners plus the Week free-hour strip. Each computes free time in its own way. | CPALE Planner, INTEG Planner, INTEG Week | One planner engine with a scope (CPALE / INTEG). Manual hours are an override on the same engine. |
+| 5 | Two "needs attention" lists: Calendar recovery and the Tasks overdue count. | Calendar, Tasks | One source. The Calendar list links to the task list. |
+| 6 | Two ways to set weekly hours: Settings study goals and planner availability. | Settings, Planner | One owner. The other only reads. |
+| 7 | Two rating inputs write the same field: the Rate page and the Syllabus row. | Rate, Syllabus | One editor. The other is read-only. |
+| 8 | Assessment types in Settings and grade components in INTEG name the same work. | Settings, INTEG › Grade | One shared type list. |
+| 9 | The Calendar has a **Personal** filter, but the app creates no personal events. The filter is always empty. | Calendar | Add custom personal events, or hide the filter until they exist. |
+
+### 20.3 Other issues found
+
+- The Calendar cannot tick a task and cannot add a task or an event. It only links to Focus. The INTEG calendar can tick. The master calendar should do both.
+- The Calendar shows the active study block range, not a month. The INTEG calendar shows a month. The user sees two different time scales for the same data.
+- The `.ics` export has no personal events, because none exist. If events are added, the export must include them.
+- The INTEG To-do add form has no minutes field. The Tasks page does. One form removes this difference.
+- The Mood strip shows the day number and the digit 1–5. Emoji will make it faster to read, and the digit can stay as the accessible label.
+- Journal entries are sorted by date, but a new entry can be added for a past date and then sits in the middle. That is correct, but the collapsed list must show the full date, not only the day number.
+
+### 20.4 Proposed order (needs user approval)
+
+1. **One calendar component.** Month grid and 2-week focus, scope filters, add task, add event, tick, Focus. Use the INTEG month grid as the base.
+2. **One task surface.** Keep the shared list. Remove the duplicate add forms. The To-do tab becomes a saved filter of the same list.
+3. **One planner with manual hours.** Scope switch, editable per-day minutes, Auto or Manual. Remove the Week tab.
+4. **Personal pass.** Emoji mood, collapsible journal history, custom personal events on the calendar.
+5. **Then** the FAR notes tree and the TOS weights.
+
+Open decision: item 6. Does the current Calendar (study blocks and day cards) move under INTEG › Planner, or does it stay as a second view of the one calendar component?
+
+---
+
+## 21. Changes shipped in 0.31.0 (2026-12-10)
+
+The user resolved the open decision: **one calendar only**. The old day-card timeline is now the 2-week view of that one calendar, not a second page.
+
+- **One Calendar.** It has a Month grid and a 2-week focus view. The Month grid is the default; click a day to see its list.
+- **Add from the Calendar.** A task form (title, track, subject, due date, minutes) and a personal event form (title, date, time, notes) sit on the Calendar. A task can be ticked and started in Focus from the same list.
+- **Personal events are real now.** They save under the `personalEvents` setting, show under the Personal filter, and are included in the `.ics` file.
+- **INTEG Calendar and INTEG To-do tabs are gone.** INTEG now has three tabs: Grade calculator, Results and Class schedule.
+- **INTEG Planner and Week tabs are gone.** The Workspace Planner has a **CPALE plan** and an **INTEG plan** scope. The INTEG scope keeps the existing logic: classes first, INTEG budget next, CPALE floor kept free. Class hours only reduce free time inside the term, so the hours return after May.
+- **One task list.** The Tasks page stays in WORKSPACE and gains an All tracks / CPALE / INTEG / Personal filter. The Calendar writes to the same task store.
+- **Personal page.** Mood is now emoji (the stored 1–5 values do not change). Journal history shows the date and mood, and the body opens on click. Personal events can be added there too.
+- **Calendar cleanup.** The three block cards and the long block guide are removed from the Calendar. The active block name stays in the header, and the dates stay in Settings and the Planner.
+
+Still open after 0.31.0:
+- Manual per-day planner hours. The user wants to edit the plan by hand; the existing Auto logic is unchanged for now.
+- Calendar recovery and the Tasks overdue list still show the same overdue tasks in two places.
+- Settings study goals and planner availability still both set weekly hours.
+- Rate and the Syllabus row still both write the self-rating.
+- Assessment types and INTEG grade components still use separate name lists.
+
+Fixed in 0.31.0 (from section 20): the empty Personal filter, the missing add buttons, the duplicate task surfaces, the duplicate calendars, the duplicate planners, the two time scales, and the `.ics` gap for personal events.
+
+---
+
+## 22. Architecture decisions after the user review (2026-12-10)
+
+### 22.1 One allocation rule (built in 0.32.0)
+
+`allocateDay()` in `planner.js` is now the only place that calculates a day's hours. It returns:
+
+- availability, class minutes and free minutes;
+- the INTEG request, the CPALE floor and the saved CPALE and INTEG minutes;
+- the INTEG room and the INTEG target (the smaller of the request and the room);
+- the CPALE target (free time after the INTEG target);
+- `overBudget` and `shortfallMin`.
+
+The rule is: **free = availability − classes; CPALE floor is protected first; INTEG is trimmed to the room above the floor; a saved CPALE plan also reserves its own hours.** Both planners and the over-budget warning read this result. The warning can no longer disagree with the allocation.
+
+The weekly INTEG override is now labelled as a **daily** value applied to every day in that week. The behaviour is unchanged and the label is honest.
+
+### 22.2 Manual edit (built in 0.32.0)
+
+- A suggested CPALE row can change its minutes or be removed before saving.
+- A suggested INTEG day can change its minutes, change its subject, or be removed before saving.
+- A saved CPALE or INTEG item can change its minutes.
+- Manual availability per day is still open. Today the available hours are a weekly pattern with a per-week INTEG override.
+
+### 22.3 Recommendation ownership (decision, not refactored)
+
+| Component | Owns |
+|---|---|
+| `reco.js` | Priority and the recommended action. |
+| Overview | The top 3 actions only. |
+| Planner | Turns priority into dated work. |
+| Analytics | Explains why a topic is weak. It does not choose the next action. |
+
+### 22.4 Assessment infrastructure (decision, not refactored)
+
+- One `assessments` store, one `assessmentRows` store, one score calculation, one validation path.
+- The `track` field separates CPALE and INTEG. Do not add a second assessment database.
+- INTEG Results stays a dedicated page, but it is a **presentation** of shared assessment data.
+- Schema 8 adds the `assessmentId` index on `assessmentRows`. Save and purge now read only the rows for one assessment.
+
+### 22.5 Interface rule
+
+Every page applies filters and presentation only. Shared engines do the calculation. The shared engines are: calendar events, time allocation, recommendations, assessment calculations and analytics. Shared utilities are: date validation, track filtering, backup/restore, data validation and storage access.
+
+### 22.6 Keep these separations
+
+- CPALE Planner and INTEG Planner stay separate **interfaces**; their scheduling calculation is shared.
+- Keep the dedicated INTEG Results page.
+- Do not merge Planner and Calendar.
+
+Remaining work: refactor the recommendation readers and the assessment presentation so they only read shared results; add manual availability per day; then continue with FAR/TOS.

@@ -1,5 +1,5 @@
 // Pure INTEG planning logic. Fills the hours left after classes and after the CPALE floor.
-import { addDays, freeHours, integBudgetFor } from './planner.js';
+import { addDays, allocateDay } from './planner.js';
 
 // INTEG subjects in the user's order. Weakest mode sorts by the lowest logged average first.
 export function rankSubjects({ subjects = [], scores = {}, mode = 'order', order = [] }) {
@@ -17,14 +17,10 @@ export function buildIntegPlan({ start, horizon = 7, cfg, classes = [], term = n
   const days = [], items = [];
   for (let i = 0; i < horizon; i++) {
     const date = addDays(start, i);
-    const freeMin = Math.max(0, Math.round(freeHours(cfg, date, classes, term) * 60));
-    const budget = Math.max(0, Math.round(integBudgetFor(cfg, date) * 60));
-    const floor = Math.max(0, Math.round((cfg.cpaleFloor ?? 1.5) * 60));
-    const used = cpalePlan.filter(p => p.date === date && !p.done).reduce((a, p) => a + (Number(p.minutes) || 0), 0);
-    const room = used > 0 ? Math.max(0, Math.min(budget, freeMin - used)) : Math.max(0, Math.min(budget, freeMin - floor));
-    const minutes = Math.floor(room / 5) * 5;
+    const alloc = allocateDay({ cfg, date, classes, term, cpalePlan });
+    const minutes = Math.floor(alloc.integTargetMin / 5) * 5;
     const subject = ranked.length && minutes >= 5 ? ranked[i % ranked.length] : '';
-    days.push({ date, freeMin, budget, floor, used, room, minutes, subject });
+    days.push({ date, freeMin: alloc.freeMin, budget: alloc.integRequestedMin, floor: alloc.cpaleFloorMin, used: alloc.cpalePlannedMin, room: alloc.integRoomMin, minutes, subject, overBudget: alloc.overBudget, shortfallMin: alloc.shortfallMin });
     if (subject) items.push({ id: `ip:${date}`, date, subject, minutes, kind: 'integ-plan', done: false, createdAt: now });
   }
   return { days, items, ranked };

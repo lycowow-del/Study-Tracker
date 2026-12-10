@@ -14,7 +14,7 @@ const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
   const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null };
-  if (!['grades', 'results', 'classes', 'todo', 'calendar', 'planner', 'week'].includes(S.tab)) S.tab = 'grades';
+  if (!['grades', 'results', 'classes'].includes(S.tab)) S.tab = 'grades';
   let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [];
   const load = async () => {
     [classes, rows, tasks, assess, aRows, types] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes()]);
@@ -328,10 +328,10 @@ export async function integPage(root) {
 
   const draw = () => {
     root.replaceChildren(...[
-      h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Shares the study data with the CPALE tracker.')),
-      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule'], ['todo', 'To-do'], ['calendar', 'Calendar'], ['planner', 'Planner'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
+      h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Tasks, the calendar and the planner are in WORKSPACE.')),
+      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
       ['grades', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
-      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : S.tab === 'classes' ? classPanel() : S.tab === 'todo' ? todoPanel() : S.tab === 'calendar' ? calPanel() : S.tab === 'planner' ? plannerPanel() : weekPanel()
+      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : classPanel()
     ].filter(Boolean));
   };
   try { await load(); draw(); } catch (e) { report(e, 'integ'); }

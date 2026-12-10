@@ -3,7 +3,7 @@ import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN } from './planner.js';
 import { syllabusNodes, applyBlockCodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
-const NAME = 'cpale-tracker', VERSION = 7;
+const NAME = 'cpale-tracker', VERSION = 8;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
 // upgrade) and an upgrade over an older database both stay safe: creating an existing store throws
@@ -23,14 +23,16 @@ const MIGRATIONS = { 1: db => {
 // Phase 3.5: Integ grade rules, coursework pipeline and weekly classes. Structure only.
 6: db => { for (const n of ['integ', 'coursework', 'classes']) mk(db, n); },
 // Phase 3.5 Release B: one shared task list for the to-do page, calendar and planner.
-7: db => { mk(db, 'tasks'); } };
+7: db => { mk(db, 'tasks'); },
+// One index for assessment rows, so a save or purge reads only that assessment's rows.
+8: (db, tx) => { const s = tx.objectStore('assessmentRows'); if (!s.indexNames.contains('assessmentId')) s.createIndex('assessmentId', 'assessmentId', { unique: false }); } };
 let db;
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);
 export async function init() {
   db = await new Promise((res, rej) => {
     const r = indexedDB.open(NAME, VERSION);
-    r.onupgradeneeded = e => { for (let v = e.oldVersion + 1; v <= e.newVersion; v++) MIGRATIONS[v](r.result); };
+    r.onupgradeneeded = e => { for (let v = e.oldVersion + 1; v <= e.newVersion; v++) MIGRATIONS[v](r.result, r.transaction); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     r.onblocked = () => rej(new Error('Database blocked by another open tab'));
   });
@@ -59,12 +61,18 @@ const twoStores = (fn) => new Promise((res, rej) => {
   fn(t.objectStore('assessments'), t.objectStore('assessmentRows'));
   t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error);
 });
+// Read only the rows for one assessment through the assessmentId index (schema 8).
+const rowsByAssessment = id => new Promise((res, rej) => {
+  const r = st('assessmentRows').index('assessmentId').getAll(id);
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+export const rowsForAssessment = rowsByAssessment;
 export async function saveAssessment(a, rows) {
-  const old = (await all('assessmentRows')).filter(r => r.assessmentId === a.id);
+  const old = await rowsByAssessment(a.id);
   await twoStores((sa, sr) => { old.forEach(r => sr.delete(r.id)); sa.put(a); rows.forEach(r => sr.put(r)); });
 }
 export async function purgeAssessment(id) {
-  const old = (await all('assessmentRows')).filter(r => r.assessmentId === id);
+  const old = await rowsByAssessment(id);
   await twoStores((sa, sr) => { old.forEach(r => sr.delete(r.id)); sa.delete(id); });
 }
 // One-time, idempotent seed of FAR + subjects + flags (deterministic ids; never touches progress).

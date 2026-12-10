@@ -11,16 +11,21 @@ const bar = p => h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` })
 const ask = (m, d = '') => { const v = prompt(m, d); return v && v.trim() ? v.trim() : null; };
 let curSubj = 'FAR';
 export const getSubj = () => curSubj;
-const MOODS = [[1, 'Low'], [2, 'Down'], [3, 'Okay'], [4, 'Good'], [5, 'Great']];
+const MOODS = [[1, '😞', 'Low'], [2, '🙁', 'Down'], [3, '😐', 'Okay'], [4, '🙂', 'Good'], [5, '😄', 'Great']];
+const moodEmoji = value => (MOODS.find(x => x[0] === value) || [])[1] || '·';
+const moodWord = value => (MOODS.find(x => x[0] === value) || [])[2] || '';
 export async function personal(root) {
-  const S = { date: localISO(), mood: 3, text: '' };
-  let entries = [];
-  const load = async () => { const rec = (await db.get('settings', 'journal')) || {}; entries = Array.isArray(rec.entries) ? rec.entries : []; };
+  const S = { date: localISO(), mood: 3, text: '', evTitle: '', evDate: localISO(), evTime: '', evNotes: '' };
+  let entries = [], events = [];
+  const load = async () => {
+    const rec = (await db.get('settings', 'journal')) || {}; entries = Array.isArray(rec.entries) ? rec.entries : [];
+    const ev = (await db.get('settings', 'personalEvents')) || {}; events = Array.isArray(ev.items) ? ev.items : [];
+  };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const draw = () => {
     const date = h('input', { type: 'date', value: S.date, 'aria-label': 'Journal date' });
     date.addEventListener('change', () => { S.date = date.value; });
-    const mood = h('select', { 'aria-label': 'Mood' }, MOODS.map(([v, l]) => h('option', { value: v, selected: v === S.mood }, `${v} · ${l}`)));
+    const mood = h('select', { 'aria-label': 'Mood' }, MOODS.map(([v, emoji, label]) => h('option', { value: v, selected: v === S.mood }, `${emoji} ${label}`)));
     mood.addEventListener('change', () => { S.mood = Number(mood.value); });
     const text = h('textarea', { rows: 4, placeholder: 'What happened today? What do you want to remember?', style: 'width:100%', 'aria-label': 'Journal entry' });
     text.addEventListener('input', () => { S.text = text.value; });
@@ -35,18 +40,45 @@ export async function personal(root) {
     const moodOf = iso => { const e = entries.find(x => x.date === iso); return e ? e.mood : null; };
     const strip = h('div', { class: 'mood-strip' }, ...days.map(iso => {
       const m = moodOf(iso);
-      return h('div', { class: 'mood-cell' + (m ? ' mood-' + m : ''), title: `${iso}${m ? ' · ' + (MOODS.find(x => x[0] === m) || [])[1] : ''}` }, h('span', {}, iso.slice(8)), h('b', {}, m ? String(m) : '·'));
+      return h('div', { class: 'mood-cell' + (m ? ' mood-' + m : ''), title: `${iso}${m ? ' · ' + moodWord(m) : ''}`, 'aria-label': `${iso}${m ? ' · ' + moodWord(m) : ' · no entry'}` }, h('span', {}, iso.slice(8)), h('b', {}, m ? moodEmoji(m) : '·'));
     }));
     const list = [...entries].sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+
+    const evTitle = h('input', { type: 'text', placeholder: 'Event title', value: S.evTitle, 'aria-label': 'Personal event title' });
+    evTitle.addEventListener('input', () => { S.evTitle = evTitle.value; });
+    const evDate = h('input', { type: 'date', value: S.evDate, 'aria-label': 'Personal event date' });
+    evDate.addEventListener('change', () => { S.evDate = evDate.value; });
+    const evTime = h('input', { type: 'time', value: S.evTime, 'aria-label': 'Personal event time' });
+    evTime.addEventListener('change', () => { S.evTime = evTime.value; });
+    const evNotes = h('input', { type: 'text', placeholder: 'Notes (optional)', value: S.evNotes, 'aria-label': 'Personal event notes' });
+    evNotes.addEventListener('input', () => { S.evNotes = evNotes.value; });
+    const addEvent = () => {
+      const title = S.evTitle.trim();
+      if (!title) { toast('Give the event a title.', 'err'); return; }
+      const e = { id: 'e' + Date.now().toString(36), title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim(), createdAt: new Date().toISOString() };
+      run(async () => { await db.put('settings', { key: 'personalEvents', items: [...events, e] }); S.evTitle = ''; S.evNotes = ''; }, 'add personal event');
+    };
+    evTitle.addEventListener('keydown', e => { if (e.key === 'Enter') addEvent(); });
+    const sortedEvents = [...events].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
     root.replaceChildren(h('h1', {}, 'Personal'),
-      h('p', { class: 'mut' }, 'A short journal and a simple mood check. It stays on this device.'),
+      h('p', { class: 'mut' }, 'A journal, a mood check and your own events. It stays on this device.'),
       h('section', { class: 'panel' },
         h('h2', {}, 'Mood, last 14 days'), strip,
-        h('p', { class: 'mut', style: 'margin-bottom:0' }, 'One number a day: 1 low, 5 great. A day without an entry shows a dot.'),
+        h('p', { class: 'mut', style: 'margin-bottom:0' }, 'One emoji a day. A day without an entry shows a dot.'),
         h('div', { class: 'journal-form' }, h('label', {}, 'Date', date), h('label', {}, 'Mood', mood), h('label', { class: 'journal-body' }, 'Entry', text), h('button', { class: 'btn-primary', onclick: add }, '+ Save entry'))),
+      h('section', { class: 'panel', style: 'margin-top:10px' },
+        h('h2', {}, `Personal events (${sortedEvents.length})`),
+        h('p', { class: 'mut', style: 'margin-top:0' }, 'These events show on the Calendar under the Personal filter.'),
+        h('div', { class: 'task-form' }, evTitle, evDate, evTime, evNotes, h('button', { onclick: addEvent }, '+ Add event')),
+        sortedEvents.length ? sortedEvents.map(e => h('div', { class: 'personal-event' }, h('b', {}, e.title),
+          h('span', { class: 'mut' }, `${e.date}${e.time ? ' · ' + e.time : ''}${e.notes ? ' · ' + e.notes : ''}`),
+          h('button', { 'aria-label': 'Remove event', onclick: () => { if (confirm(`Remove "${e.title}"?`)) run(async () => { await db.put('settings', { key: 'personalEvents', items: events.filter(x => x.id !== e.id) }); }, 'delete personal event'); } }, '×'))) : h('p', { class: 'mut' }, 'No personal events yet. Add the first one above.')),
       h('section', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Journal (${list.length})`),
-        list.length ? list.map(e => h('article', { class: 'journal-entry' }, h('div', {}, h('b', {}, e.date), h('span', { class: 'mood-chip mood-' + e.mood }, `${e.mood} · ${(MOODS.find(x => x[0] === e.mood) || [])[1] || ''}`)),
-          h('p', {}, e.text), h('button', { onclick: () => { if (confirm('Delete this entry?')) run(async () => { await db.put('settings', { key: 'journal', entries: entries.filter(x => x.id !== e.id) }); }, 'delete journal entry'); } }, 'Delete'))) : h('p', { class: 'mut' }, 'No entries yet. Write the first one above.')));
+        list.length ? list.map(e => h('details', { class: 'journal-entry' },
+          h('summary', {}, h('b', {}, e.date), h('span', { class: 'mood-chip mood-' + e.mood, title: moodWord(e.mood) }, moodEmoji(e.mood))),
+          h('p', {}, e.text), h('button', { onclick: () => { if (confirm('Delete this entry?')) run(async () => { await db.put('settings', { key: 'journal', entries: entries.filter(x => x.id !== e.id) }); }, 'delete journal entry'); } }, 'Delete')))
+          : h('p', { class: 'mut' }, 'No entries yet. Write the first one above.')));
   };
   try { await load(); draw(); } catch (e) { report(e, 'personal'); }
 }

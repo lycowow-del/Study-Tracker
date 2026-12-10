@@ -173,3 +173,16 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 @media(max-width:700px){.mood-strip{grid-template-columns:repeat(7,1fr)}}
 .journal-body{flex:1 1 100%}
 .journal-body textarea{min-height:96px}
+.journal-entry summary{cursor:pointer;display:flex;gap:8px;align-items:center;list-style:none;padding:4px 0}
+.journal-entry summary::-webkit-details-marker{display:none}
+.journal-entry summary::before{content:'▸';color:var(--mut);font-size:.75rem}
+.journal-entry[open] summary::before{content:'▾'}
+.journal-entry[open] summary b{color:var(--ac)}
+.personal-event{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 2px;border-bottom:1px solid var(--line)}
+.personal-event .mut{margin-left:auto;font-size:.8rem}
+.cal-item{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 2px;border-bottom:1px solid var(--line)}
+.cal-item b{font-weight:600}
+.cal-item small{color:var(--mut);font-size:.78rem}
+.cal-item .btnlink{margin-left:auto}
+.cal-event{border-left:3px solid #7a5bd6;padding-left:8px}
+.calendar-add{margin-top:14px}

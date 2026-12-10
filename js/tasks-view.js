@@ -8,7 +8,7 @@ const dateLabel = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefine
 const dur = m => (m ? (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + m % 60 + 'm' : ''}` : m + 'm') : '–');
 
 export async function tasksPage(root) {
-  const S = { view: 'open', subject: '' };
+  const S = { view: 'open', subject: '', kind: '' };
   let tasks = [], form = { title: '', subject: '', kind: 'cpale', due: localISO(), minutes: '' };
   const load = async () => { tasks = (await db.all('tasks')).map(t => normTask(t)); };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
@@ -19,7 +19,7 @@ export async function tasksPage(root) {
     form = { ...form, title: '', minutes: '' };
   };
   const draw = () => {
-    const today = localISO(), c = counts(tasks, today), list = filterTasks(tasks, { view: S.view, subject: S.subject, today });
+    const today = localISO(), c = counts(tasks, today), list = filterTasks(tasks, { view: S.view, subject: S.subject, today }).filter(t => !S.kind || t.kind === S.kind);
     const title = h('input', { type: 'text', value: form.title, placeholder: 'What needs doing?', 'aria-label': 'Task title' });
     title.addEventListener('change', () => { form.title = title.value; });
     title.addEventListener('keydown', e => { if (e.key === 'Enter') { form.title = title.value; add(); } });
@@ -33,6 +33,8 @@ export async function tasksPage(root) {
     minutes.addEventListener('change', () => { form.minutes = minutes.value; });
     const filterSubj = h('select', { 'aria-label': 'Filter by subject' }, [['', 'All subjects'], ...SUBJECTS.map(s => [s, s])].map(([v, l]) => h('option', { value: v, selected: S.subject === v }, l)));
     filterSubj.addEventListener('change', () => { S.subject = filterSubj.value; draw(); });
+    const filterKind = h('select', { 'aria-label': 'Filter by track' }, [['', 'All tracks'], ...KINDS.map(k => [k, KIND_NAMES[k]])].map(([v, l]) => h('option', { value: v, selected: S.kind === v }, l)));
+    filterKind.addEventListener('change', () => { S.kind = filterKind.value; draw(); });
 
     const rows = list.map(t => {
       const box = h('input', { type: 'checkbox', checked: t.done, 'aria-label': 'Done: ' + t.title });
@@ -52,7 +54,7 @@ export async function tasksPage(root) {
           h('div', { class: 'integ-card' }, h('span', {}, 'Today'), h('strong', {}, String(c.today)), h('small', {}, 'due today')),
           h('div', { class: 'integ-card ' + (c.overdue ? 'bad' : '') }, h('span', {}, 'Overdue'), h('strong', {}, String(c.overdue)), h('small', {}, 'past the date')))),
       h('section', { class: 'panel', style: 'margin-top:10px' },
-        h('div', { class: 'tool task-filters' }, VIEWS.map(([k, l]) => h('button', { class: S.view === k ? 'on' : '', onclick: () => { S.view = k; draw(); } }, l)), h('span', { style: 'flex:1' }), filterSubj),
+        h('div', { class: 'tool task-filters' }, VIEWS.map(([k, l]) => h('button', { class: S.view === k ? 'on' : '', onclick: () => { S.view = k; draw(); } }, l)), h('span', { style: 'flex:1' }), filterKind, filterSubj),
         list.length ? h('div', { class: 'table-scroll' }, h('table', { class: 'task-table' },
           h('tr', {}, ['', 'Task', 'Subject', 'Type', 'Due', 'Time', ''].map(x => h('th', {}, x))), ...rows))
           : h('p', { class: 'mut' }, S.view === 'done' ? 'No finished tasks yet.' : 'Nothing here. Add a task above.')),
