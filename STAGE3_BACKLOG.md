@@ -52,8 +52,8 @@ Reference: "Study Tracker – Analytics Engine Audit and Bug Fix".
 - [ ] Optional: flag a weak leaf even when the subtopic average looks fine, and list it in "Start with".
 
 ## Phase 3.3 — Calendar tab audit and improvement
-- [ ] Audit what the Calendar page does now: four study blocks, days in the running block, missed work, exam countdown.
-- [ ] Explain Completion, Mastery, Pre-week, and Final-week blocks in the UI and how they drive the Planner.
+- [ ] Audit what the Calendar page does now: study blocks (three real-life phases since 0.25.0), days in the running block, missed work, exam countdown.
+- [ ] Explain the real-life blocks (2nd Sem & Early Access, Early Access + F2F Overlap, F2F Review) in the UI and how they drive the Planner.
 - [ ] Improve usability and design; apply the Figma direction.
 - [ ] Keep the Planner link (missed items, block dates).
 
@@ -95,6 +95,16 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [x] Analytics counts every result, Integ included (user decision). The Track field can split the view later with no migration.
 
 ## Phase 3.6 — Third window: master calendar, journal, mood
+
+### Calendar sync (user request, 2026-12-09)
+- [ ] The master calendar must reflect to Google Calendar, so deadlines and events can be checked on a phone.
+- [ ] One-way or two-way sync decision needed (start with one-way export, then review).
+- [ ] Keep the app calendar as the source of truth; Google Calendar is a mirror.
+
+### Contradictions resolved in 0.25.0 (audit vs. Freebuild Brief)
+- The audit suggested merging Planner and Calendar into one page with two tabs. The Freebuild Brief says keep them separate. **Decision: keep separate.** Do not merge.
+- The audit suggested moving Study goals from Settings into Planner. The 0.25.0 build kept them in Settings. **Decision: leave in Settings for now.**
+- The audit suggested one results table with a scope switch. The Freebuild Brief wants a dedicated INTEG results view. **Decision: keep the dedicated INTEG results tab.**
 - [ ] Master calendar (the 3rd separate part) that mixes CPALE blocks, Integ calendar items, and personal events.
 - [ ] Add custom events; link changes to Google Calendar.
 - [ ] Journal.
@@ -102,16 +112,41 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [ ] Other recommended features after review.
 
 ## Phase 3.8.0 — Re-assess the two panels before adding a third (do this first)
+
+### Freebuild Brief items shipped in 0.25.0 (2026-12-09)
+- [x] Navigation order: Workspace, INTEG, CPALE, Personal, Results, Settings. Study, Tasks and Calendar in Workspace.
+- [x] Rename Shared group to Workspace.
+- [x] INTEG capitalised in nav, headings, tags and labels.
+- [x] Screening renamed to Rate.
+- [x] Syllabus: removed rating dropdowns, average badge and branch-copy control.
+- [x] Real-life study blocks (2nd Sem & Early Access, Early Access + F2F Overlap, F2F Review) with add/remove.
+- [x] CPALE exam date editable in Settings.
+- [x] Daily hour budgets: CPALE floor, INTEG budget, per-week override, over-budget warning with trim action.
+- [x] Quick-launch ▶ Focus from tasks and calendar entries.
+- [ ] Cross-crediting of INTEG study sessions into CPALE analytics (already yes for assessments; sessions still to verify).
+
 User, 2026-12-09: the design is getting confusing, so review the CPALE side and the Integ side before the third window.
 - [ ] Walk through every CPALE page and write down what it is for, in one line each.
 - [ ] Walk through every Integ page and do the same.
 - [ ] Find the overlaps: shared tasks, shared calendar, shared rating, shared study hours, results in two places.
 - [ ] Find the duplicates: the same field or number shown on two pages.
 - [ ] Decide what moves, what merges, what goes. No new features in this step.
-- [ ] Check the sidebar after the changes: CPALE, RESULTS, INTEG, SHARED, SETTINGS still make sense.
+- [ ] Check the sidebar after the changes: WORKSPACE, INTEG, CPALE, PERSONAL, RESULTS, SETTINGS still make sense.
 - [x] Audit written: see `STAGE3_AUDIT.md` (one line per page, overlaps, duplicates, synergies, redundancies, and the move/merge/go list).
 - [ ] Decide the four questions at the end of the audit, then do the moves and merges as 3.8.0 fixes.
 - [ ] Then build 3.8 with a clear map of both panels.
+
+### Release 0.26.0 (2026-12-10)
+- [x] Replace the last visible "Screening" labels with "Rate" (analytics, dashboard, Settings, backup labels).
+- [x] Capitalise INTEG in the brand, track filters, planner note, Tasks page, grade page and task form.
+- [x] Narrow width: study block headers wrap cleanly, with the action buttons on their own line.
+- [x] No stray "null" text remains on the Syllabus page.
+
+### Known UI defects (user screenshot, 2026-12-09)
+- [x] Syllabus file row: the purple **Open** button overlaps the link text/field. The link now shrinks and the button keeps its own space (0.25.1).
+- [x] Syllabus group count is ambiguous. It now reads "0/5 items · TOS 13" (0.25.1).
+- [x] Check the same row layout at narrow widths, so the Open button does not cover the link (0.25.1).
+- [x] Remove the stray "null" text under the Syllabus filter row (0.25.1).
 
 ## Phase 3.8 — Integ gets its own calendar and planner (user priority, 2026-12-09)
 Reason: university (Integ) performance is the first priority. CPALE comes after it in the day, not before.
@@ -173,6 +208,22 @@ CPALE keeps a floor, so the boards are never pushed to zero when Integ work expa
 - [ ] Sort and tag questions with the Gemini API.
 - [ ] Generate a quiz by one topic, a mix of topics, or a whole subject.
 - [ ] Download the quiz as a standalone HTML file.
+
+---
+
+## Next deliverables (plan, 2026-12-09)
+Order follows the audit: fix the current pages first, then add the Integ views, then the master calendar and Google Calendar sync.
+
+| Release | Scope | Why now |
+|---|---|---|
+| **0.25.1** | Syllabus row layout: stop the Open button overlapping the link. Clarify the TOS count label. | Small bug from the screenshot. No new features. |
+| **0.26.0** | Finish the Phase 3.8.0 clean-up that 0.25.0 did not cover: remove dead code, align labels, check narrow widths. | Keeps the panels clear before new screens. |
+| **0.27.0** | 3.8.1 Integ to-do list inside the Integ page. Reads the shared `tasks` store. | First Integ view. Small and low risk. |
+| **0.28.0** | 3.8.2 Integ month calendar: month grid, count per day, click a day, scheduled vs scored assessments, Unscheduled strip. | Needed before the Integ planner. |
+| **0.29.0** | 3.8.3 Integ planner: Integ allocation first, CPALE floor second, Auto or Manual, overlap guard. | The main Integ feature. |
+| **0.30.0** | 3.6 master calendar (scope All), Google Calendar mirror, journal, mood. | Last, because it depends on the calendars above. |
+
+Definition of done for each release: versions synced, `sw.js` assets updated, smoke and model checks pass, flat zip packed.
 
 ---
 

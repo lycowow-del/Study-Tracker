@@ -53,7 +53,7 @@ function drawNav() {
   });
 }
 nav.append(
-  h('div', { class: 'brandbox' }, h('span', { class: 'logo' }, '⋆'), h('span', {}, h('strong', {}, 'Tickmark'), h('span', {}, 'CPALE · Integ · Life'))),
+  h('div', { class: 'brandbox' }, h('span', { class: 'logo' }, '⋆'), h('span', {}, h('strong', {}, 'Tickmark'), h('span', {}, 'CPALE · INTEG · Life'))),
   groupsBox,
   h('div', { class: 'sidebarfoot' }, h('span', { class: 'av' }, 'ST'), h('div', {}, h('p', { class: 'text-sm font-bold', style: 'margin:0' }, 'Study space'), h('p', { class: 'text-sm', style: 'margin:0;color:var(--mut)' }, 'Dashboard preview'))));
 document.getElementById('menu').addEventListener('click', () => document.body.classList.toggle(matchMedia('(max-width:800px)').matches ? 'open' : 'collapsed'));

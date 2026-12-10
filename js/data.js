@@ -22,7 +22,7 @@ export async function checkReminder() {
     document.body.append(bar);
   } catch (e) { console.error(e); }
 }
-const LABELS = { progress: 'Notes progress', nodes: 'Topics, groups and files', subjects: 'Subjects', flags: 'Flags', rounds: 'Screening rounds', screenings: 'Screening scores', assessments: 'Assessments', sessions: 'Study log sessions', plan: 'Plan items', assessmentRows: 'Assessment breakdown rows', settings: 'Settings', meta: 'App info', errorLog: 'Error log (not backed up)' };
+const LABELS = { progress: 'Notes progress', nodes: 'Topics, groups and files', subjects: 'Subjects', flags: 'Flags', rounds: 'Rate rounds', screenings: 'Rate scores', assessments: 'Assessments', sessions: 'Study log sessions', plan: 'Plan items', assessmentRows: 'Assessment breakdown rows', settings: 'Settings', meta: 'App info', errorLog: 'Error log (not backed up)' };
 
 export async function dataMgmt(root) {
   let busy = false;

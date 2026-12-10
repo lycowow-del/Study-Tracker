@@ -56,10 +56,10 @@ export async function integPage(root) {
         name.addEventListener('change', push); weight.addEventListener('change', push); score.addEventListener('change', push);
         const auto = c.srcTypeId ? avgOf(c.srcTypeId) : { n: 0, avg: null };
         const note = c.srcTypeId
-          ? (auto.n ? `${auto.n} Integ result(s) · average ${fmt(auto.avg)}%` : 'No Integ results of this type yet')
+          ? (auto.n ? `${auto.n} INTEG result(s) · average ${fmt(auto.avg)}%` : 'No INTEG results of this type yet')
           : null;
         score.placeholder = auto.avg == null ? '–' : fmt(auto.avg);
-        const src = h('select', { 'aria-label': 'Fill from for ' + c.name, title: 'Fill a blank score from logged Integ results' },
+        const src = h('select', { 'aria-label': 'Fill from for ' + c.name, title: 'Fill a blank score from logged INTEG results' },
           [['', 'Manual entry'], ...types.map(t => [t.id, t.name])].map(([v, l]) => h('option', { value: v, selected: (c.srcTypeId || '') === v }, l)));
         src.addEventListener('change', () => save({ ...cfg, components: cfg.components.map((x, j) => (j === i ? { ...x, srcTypeId: src.value } : x)) }));
         return h('tr', {}, h('td', {}, name), h('td', {}, weight),
@@ -74,7 +74,7 @@ export async function integPage(root) {
     base.addEventListener('change', () => save({ ...cfg, base: Math.min(99, Math.max(0, Number(base.value) || 0)) }));
     return h('section', { class: 'panel' },
       h('div', { class: 'hrow1', style: 'justify-content:space-between;margin:0 0 8px' }, h('h2', {}, 'INTEG grade · ' + S.subj), h('span', { class: 'mut' }, 'Editable rules')),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'Set the components and weights your Integ course uses. A blank score is work you have not done yet, and the what-if target uses it. "Fill from" takes the average of the Integ results you logged for that type; type a score to override it, or clear the box to go back to the average.'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Set the components and weights your INTEG course uses. A blank score is work you have not done yet, and the what-if target uses it. "Fill from" takes the average of the INTEG results you logged for that type; type a score to override it, or clear the box to go back to the average.'),
       h('div', { class: 'table-scroll' }, table),
       h('div', { class: 'integ-actions' }, h('button', { onclick: () => save({ ...cfg, components: [...cfg.components, { id: uid(), name: 'New component', weight: 0, score: null, srcTypeId: '' }] }) }, '+ Add component')),
       h('div', { class: 'planner-fields integ-settings' },
@@ -102,11 +102,11 @@ export async function integPage(root) {
         h('td', {}, a.score == null ? '–' : fmt(a.score) + '%'))));
     return h('section', { class: 'panel' },
       h('h2', {}, 'INTEG results · ' + S.subj),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'Only results you logged with the Integ track are here. They are also stored once, so the same row shows in Assessment History and feeds the grade calculator.'),
-      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: newLink }, '+ Log an Integ result'), h('a', { class: 'btnlink', href: '#/assessments' }, 'Assessment History'), h('span', { class: 'mut' }, `${list.length} result(s)`)),
-      list.length ? h('div', { class: 'table-scroll' }, tbl) : h('p', { class: 'mut' }, 'No Integ results yet. Log one to start the average for each component.'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Only results you logged with the INTEG track are here. They are also stored once, so the same row shows in Assessment History and feeds the grade calculator.'),
+      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: newLink }, '+ Log an INTEG result'), h('a', { class: 'btnlink', href: '#/assessments' }, 'Assessment History'), h('span', { class: 'mut' }, `${list.length} result(s)`)),
+      list.length ? h('div', { class: 'table-scroll' }, tbl) : h('p', { class: 'mut' }, 'No INTEG results yet. Log one to start the average for each component.'),
       perType.length ? h('div', { class: 'integ-cards' }, ...perType.map(x => card(x.t.name, fmt(x.avg) + '%', `${x.n} result(s) · average`))) : null,
-      all.n ? h('p', { class: 'mut' }, `All ${S.subj} Integ results: average ${fmt(all.avg)}%. This is evidence, not a grade: the grade uses the weights above.`) : null);
+      all.n ? h('p', { class: 'mut' }, `All ${S.subj} INTEG results: average ${fmt(all.avg)}%. This is evidence, not a grade: the grade uses the weights above.`) : null);
   };
 
   // ---- class schedule ----
@@ -151,7 +151,7 @@ export async function integPage(root) {
   const weekPanel = () => {
     const today = localISO(), days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
     const f = { subject: S.subj };
-    const title = h('input', { type: 'text', placeholder: 'Integ task', 'aria-label': 'Integ task title' });
+    const title = h('input', { type: 'text', placeholder: 'INTEG task', 'aria-label': 'INTEG task title' });
     const subj = h('select', { 'aria-label': 'Task subject' }, SUBJECTS.map(s => h('option', { value: s, selected: s === f.subject }, s)));
     subj.addEventListener('change', () => { f.subject = subj.value; });
     const due = h('input', { type: 'date', value: today, 'aria-label': 'Task due date' });
@@ -163,8 +163,8 @@ export async function integPage(root) {
     };
     return h('section', { class: 'panel' },
       h('h2', {}, 'INTEG week'),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. The rest is free hours for Integ work. Tasks are shared with the Tasks page and the Calendar.'),
-      h('div', { class: 'planner-fields' }, title, subj, due, h('button', { onclick: add }, '+ Add Integ task')),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. The rest is free hours for INTEG work. Tasks are shared with the Tasks page and the Calendar.'),
+      h('div', { class: 'planner-fields' }, title, subj, due, h('button', { onclick: add }, '+ Add INTEG task')),
       h('div', { class: 'integ-week' }, ...days.map(date => {
         const dow = new Date(date + 'T00:00:00').getDay();
         const cls = classes.filter(c => Number(c.day) === dow && inTerm(date, term));

@@ -95,7 +95,7 @@ export async function assessments(root) {
     typeSel.addEventListener('change', () => { S.type = typeSel.value; draw(); });
     const attSel = h('select', {}, [['', 'First and repeat'], ['first', 'First attempts'], ['repeat', 'Repeat attempts']].map(([v, l]) => h('option', { value: v, selected: v === S.att }, l)));
     attSel.addEventListener('change', () => { S.att = attSel.value; draw(); });
-    const trkSel = h('select', { 'aria-label': 'Track filter' }, [['', 'All tracks'], ['cpale', 'CPALE only'], ['integ', 'Integ only']].map(([v, l]) => h('option', { value: v, selected: v === S.track }, l)));
+    const trkSel = h('select', { 'aria-label': 'Track filter' }, [['', 'All tracks'], ['cpale', 'CPALE only'], ['integ', 'INTEG only']].map(([v, l]) => h('option', { value: v, selected: v === S.track }, l)));
     trkSel.addEventListener('change', () => { S.track = trkSel.value; draw(); });
     const shown = byTrack(list, S.track).filter(a => a.subject === S.subj && (!S.type || a.typeId === S.type) && (!S.att || a.attemptKind === S.att))
       .sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')) || y.createdAt.localeCompare(x.createdAt));

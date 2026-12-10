@@ -43,7 +43,7 @@ export async function analyticsPage(root) {
     const target = ((d.subs.find(x => x.id === S.subj) || {}).targetDate) || '';
     const vel = velocity(src, cS.strongFrom, target, now), con = consistency(src), cal = calibration(src), ret = retentionPairs(res.use, groups, cA), rs = retentionSummary(ret), er = errorShare(src, d.cats);
     const out = [];
-    out.push(P('Score trend', src.length ? [trendChart(src, cS), h('div', { class: 'mut' }, `One point per assessment, scored over its counted rows. The line joins first attempts. Dashed lines mark your Weak (${cS.weakBelow}%) and Strong (${cS.strongFrom}%) cut-offs. ${src.length} result(s).`)] : h('div', { class: 'mut' }, 'No assessment results yet. Screening does not produce a score, so nothing is charted until you log one.')));
+    out.push(P('Score trend', src.length ? [trendChart(src, cS), h('div', { class: 'mut' }, `One point per assessment, scored over its counted rows. The line joins first attempts. Dashed lines mark your Weak (${cS.weakBelow}%) and Strong (${cS.strongFrom}%) cut-offs. ${src.length} result(s).`)] : h('div', { class: 'mut' }, 'No assessment results yet. Rate does not produce a score, so nothing is charted until you log one.')));
     // body is built lazily: with too few results the figures do not exist yet.
     const card = (title, r, body, how) => h('div', { class: 'panel' }, h('h2', {}, title), r.ok ? body() : h('div', { class: 'mut' }, r.reason), note(how));
     out.push(h('div', { class: 'grid' },
@@ -103,7 +103,7 @@ export async function analyticsPage(root) {
     sel.addEventListener('change', () => { S.diff = sel.value; draw(); });
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
       h('div', { class: 'hrow1' }, h('h1', { style: 'margin:0' }, 'Analytics: ' + S.subj), h('div', { class: 'tool', style: 'margin:0 0 0 auto' }, sel)));
-    root.append(h('p', { class: 'mut' }, 'This panel counts every result you log, CPALE and Integ together. The Track field keeps where each row came from.'));
+    root.append(h('p', { class: 'mut' }, 'This panel counts every result you log, CPALE and INTEG together. The Track field keeps where each row came from.'));
     if (!groups.length) { root.append(h('p', { class: 'mut' }, 'This subject has no subtopics yet. Add them in Syllabus first.')); return; }
     if (S.diff) root.append(h('p', { class: 'mut' }, `Showing assessments rated ${S.diff} only, so uncovered subtopics fall back to their self-rating.`));
 
@@ -120,7 +120,7 @@ export async function analyticsPage(root) {
       h('div', { class: 'hrow1', style: 'margin:0 0 4px' }, h('h2', { style: 'margin:0' }, lead),
         h('span', { class: 'mut', style: 'margin-left:auto' }, `${res.total} subtopics`)),
       weak.length ? h('div', { class: 'mut' }, 'Start with: ' + weak.slice(0, 3).map(p => `${p.g.group.name} (${fmt(p.S)})`).join(', ') + (weak.length > 3 ? `, and ${weak.length - 3} more` : ''))
-        : h('div', { class: 'mut' }, started ? 'Keep results fresh with a retest when something has gone quiet.' : 'Rate a few subtopics in Screening, or log an assessment result.'),
+        : h('div', { class: 'mut' }, started ? 'Keep results fresh with a retest when something has gone quiet.' : 'Open Rate and rate a few subtopics, or log an assessment result.'),
       lowLeaves.length ? h('div', { class: 'mut', style: 'margin-top:4px' }, `Low-rated leaves (4/10 or less): ${lowLeaves.slice(0, 3).map(l => `${l.node.name} (${l.group})`).join(', ')}${lowLeaves.length > 3 ? `, and ${lowLeaves.length - 3} more` : ''}`) : null,
       h('div', { class: 'bar', style: 'display:flex;height:14px;margin-top:12px;background:#ece9f2' }, ['Mastered', 'Developing', 'Weak', 'Too little evidence'].map(k => h('div', { style: `width:${res.total ? 100 * c[k] / res.total : 0}%;background:${COL[k]};height:100%`, title: `${k}: ${c[k]}` }))),
       h('section', { class: 'kpis', style: 'margin-top:12px' },
@@ -128,7 +128,7 @@ export async function analyticsPage(root) {
       h('div', { class: 'mut', style: 'margin-top:8px' },
         `Not confirmed = ${c.notStarted} unrated · ${c.selfRated} rated only by you · ${c.tentative} too few questions · ${c.strongSoFar} strong but thin. `,
         `Coverage, shown separately: ${cov.done} of ${cov.total} notes files ticked.`),
-      note(`Subtopic score = weighted correct / weighted questions from assessment results (repeat attempts ×${cA.repeatFactor}, fading to half every ${cA.halfLifeDays} days), blended with your 1–10 self-rating, which counts as ${cA.selfWeight} questions worth. Weak: under ${cS.weakBelow}%. Developing: ${cS.weakBelow}% to under ${cS.strongFrom}%. Mastered: ${cS.strongFrom}%+ with ${cA.masteryQ}+ measured questions from ${cA.masteryA}+ assessments; a self-rating alone never reaches Mastered. Screening quiz scores from older versions are not used.`)));
+      note(`Subtopic score = weighted correct / weighted questions from assessment results (repeat attempts ×${cA.repeatFactor}, fading to half every ${cA.halfLifeDays} days), blended with your 1–10 self-rating, which counts as ${cA.selfWeight} questions worth. Weak: under ${cS.weakBelow}%. Developing: ${cS.weakBelow}% to under ${cS.strongFrom}%. Mastered: ${cS.strongFrom}%+ with ${cA.masteryQ}+ measured questions from ${cA.masteryA}+ assessments; a self-rating alone never reaches Mastered. Quiz scores from older Rate versions are not used.`)));
 
     // 2. Four columns: what, how sure, how much evidence, what to do.
     const tbl = h('table', { class: 'ana' }, h('tr', {}, ['Subtopic', 'Status', 'Score', 'Evidence', 'Do next'].map(x => h('th', {}, x))));

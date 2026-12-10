@@ -246,7 +246,7 @@ export async function syllabus(root) {
     return h('div', { class: 'hdr ' + n.kind, style: depth ? `margin-left:${depth * 16}px` : '' },
       h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n),
           n.ref ? h('span', { class: 'mut', style: 'font-size:11px;font-weight:400' }, '  ' + n.ref) : null),
-        h('span', { class: 'hc' }, `${p.done} of ${p.total}`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, tosLabel(n)) : ''),
+        h('span', { class: 'hc' }, `${p.done}/${p.total} items`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, ' · ' + tosLabel(n)) : ''),
         h('span', { class: 'hb' },
           h('button', { onclick: () => { S.add = { kind: addKind, parent: n.id }; draw(); }, title: addKind === 'group' ? 'Add a chapter' : 'Add a row under this one' }, addLabel),
           h('button', { onclick: () => move(n, sibs, -1), disabled: i <= 0, title: 'Move up' }, '↑'),
@@ -282,7 +282,7 @@ export async function syllabus(root) {
         h('button', { onclick: () => { S.add = { kind: 'topic', parent: null }; draw(); } }, '+ Add topic'),
         h('button', { onclick: renumber, title: 'Re-derive every code from the current order' }, 'Renumber codes'),
         hint('Codes follow the chart-of-accounts blocks: 1000, 2000 ...; subtopics 1100, 1200 ...; their own rows 1101, 1102. The sheet number stays in small text. Press Renumber to re-derive at will.')),
-      S.add && !S.add.parent ? addForm(S.add.kind, null) : null);
+      ...(S.add && !S.add.parent ? [addForm(S.add.kind, null)] : []));
     if (!roots.length) root.append(h('p', { class: 'mut' }, 'No topics yet. Click "+ Add topic" to start this subject.'));
     const leavesIn = n => filesUnder(n.id, kids);
     const shown = n => !filtering || leavesIn(n).some(vis);
@@ -425,9 +425,9 @@ export async function settings(root) {
       goneAs.length ? h('table', {}, goneAs.map(asRow)) : h('div', { class: 'mut' }, 'Nothing removed.')),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Analytics settings'), aRow('Fade half-life (days)', 'halfLifeDays', 1, 3650, false), aRow('Repeat attempt weight (0 to 1)', 'repeatFactor', 0, 1, false),
       aRow('Mastered: minimum questions', 'masteryQ', 1, 10000, true), aRow('Mastered: minimum separate assessments', 'masteryA', 1, 1000, true), aRow('Retention gap (days)', 'retentionDays', 1, 3650, true), aRow('Retention: minimum questions per result', 'retentionMinQ', 1, 10000, true), aRow('Recent window (days)', 'recentDays', 1, 3650, true)),
-    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Screening cut-offs'),
+    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Rate cut-offs'),
       cutRow('Weak below (%)', 'weakBelow', 1, 100), cutRow('Strong from (%)', 'strongFrom', 1, 100), cutRow('Minimum questions for a reliable score', 'minQ', 1, 1000)),
-    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Removed screening rounds (${goneRounds.length})`),
+    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Removed rating rounds (${goneRounds.length})`),
       goneRounds.length ? h('table', {}, goneRounds.map(roundRow)) : h('div', { class: 'mut' }, 'Nothing removed.')),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Error log (${logs.length})`),
       h('div', { class: 'tool' }, h('button', { onclick: guard(async () => { if (confirm('Clear the error log? This cannot be undone.')) await db.clear('errorLog'); }) }, 'Clear log'),

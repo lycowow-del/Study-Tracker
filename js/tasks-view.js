@@ -44,7 +44,7 @@ export async function tasksPage(root) {
         h('td', {}, h('a', { class: 'btnlink', href: `#/study?track=${t.kind === 'integ' ? 'integ' : 'cpale'}&subj=${encodeURIComponent(t.subject || '')}&note=${encodeURIComponent(t.title)}` }, '▶ Focus'), ' ', h('button', { 'aria-label': 'Remove task', onclick: () => { if (confirm(`Remove "${t.title}"?`)) run(() => db.del('tasks', t.id), 'remove task'); } }, '×')));
     });
     root.replaceChildren(
-      h('header', { class: 'planner-header' }, h('h1', {}, 'Tasks'), h('p', {}, 'One list for CPALE, Integ and personal work. The calendar and the planner read the same tasks.')),
+      h('header', { class: 'planner-header' }, h('h1', {}, 'Tasks'), h('p', {}, 'One list for CPALE, INTEG and personal work. The calendar and the planner read the same tasks.')),
       h('section', { class: 'panel' },
         h('div', { class: 'task-form' }, title, subject, kind, due, minutes, h('button', { class: 'btn-primary', onclick: add }, '+ Add task')),
         h('div', { class: 'integ-cards' },

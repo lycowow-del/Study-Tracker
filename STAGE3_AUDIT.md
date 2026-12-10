@@ -98,6 +98,8 @@ one of them owns it and the other only reads it.
 
 ## 7. Move / Merge / Go
 
+> Read this list together with section 12. Section 12 records the decisions that override items below (Planner + Calendar stay separate, Study goals stay in Settings, the dedicated INTEG Results tab stays).
+
 ### Move
 - **Calendar → SHARED.** It already shows classes and tasks for both sides, so it is not a CPALE page.
 - **Settings › Study goals → Planner.** Weekly minutes are a planning input; they belong where the plan is built.
@@ -153,3 +155,43 @@ refuse to plan the same hour twice.
 2. Merge Planner and Calendar into one page with two tabs? This is the biggest change in 3.8.0.
 3. Move Calendar to SHARED, so CPALE has no calendar of its own?
 4. Keep the Integ Results tab as a page, or make it a preset inside one shared Results page?
+
+---
+
+## 11. Changes shipped in 0.25.0 (2026-12-09)
+
+- Navigation order is now Workspace, INTEG, CPALE, Personal, Results, Settings.
+- Study, Tasks and Calendar sit in Workspace. Calendar moved out of CPALE.
+- The group formerly called Shared is now Workspace.
+- INTEG is capitalised in the nav, headings, tags and labels, matching CPALE.
+- Screening was renamed to Rate.
+- Syllabus no longer shows the 1-10 rating dropdown, the average badge or the branch-copy control.
+- Study blocks are the real-life phases: 2nd Sem & Early Access, Early Access + F2F Overlap, F2F Review. Blocks can be added or removed in Settings.
+- The CPALE exam date is editable in Settings.
+- Daily hour budgets: a CPALE floor (default 1.5 h/day), an INTEG budget (default 2 h/day), a per-week INTEG override with a clear button, and an over-budget warning with a trim action.
+- ▶ Focus links on tasks and calendar entries open Study with track, subject, topic and note pre-filled.
+
+---
+
+## 12. Contradiction resolutions (2026-12-09)
+
+- Planner + Calendar merge: rejected. The Freebuild Brief keeps them separate. The audit's merge suggestion is withdrawn.
+- Study goals location: left in Settings. Not moved into Planner.
+- Results table: the dedicated INTEG results tab stays. No single shared table.
+- Google Calendar: the master calendar should mirror to Google Calendar for phone checking. Added to Phase 3.6.
+
+---
+
+## 13. Changes shipped in 0.25.1 (2026-12-10)
+
+- Syllabus file rows: the link field shrinks and the Open button keeps its own space. The button no longer covers the link text.
+- Syllabus group count now reads "0/5 items · TOS 13", so the item count and the TOS weight are separate.
+- Removed the stray "null" text under the Syllabus filter row.
+
+---
+
+## 14. Changes shipped in 0.26.0 (2026-12-10)
+
+- The last visible "Screening" labels now say "Rate".
+- INTEG is capitalised in the brand, track filters, planner note, Tasks page, grade page and task form.
+- On narrow screens the study block header wraps, and its buttons move to their own line.

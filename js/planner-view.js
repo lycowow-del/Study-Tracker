@@ -50,7 +50,7 @@ export async function plannerPage(root) {
         h('label', { class: 'field' }, h('span', {}, 'Spaced-review minutes a day'), num(cfg.reviewMinutes, 0, 240, true, v => save({ reviewMinutes: v }), 'Review minutes', 'min')),
         h('label', { class: 'field' }, h('span', {}, 'Focus subtopics a day'), num(cfg.focus, 1, 8, true, v => save({ focus: v }), 'Focus subtopics'))),
       h('div', { class: 'mut', style: 'margin-top:12px' }, 'Defaults are placeholders: weekdays 3 h, Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'),
-      h('div', { class: 'mut', style: 'margin-top:6px' }, 'Classes from Integ reduce these hours. The plan uses only the free hours after classes, inside the class term.'),
+      h('div', { class: 'mut', style: 'margin-top:6px' }, 'Classes from INTEG reduce these hours. The plan uses only the free hours after classes, inside the class term.'),
       h('div', { class: 'fieldgrid', style: 'margin-top:16px' },
         h('label', { class: 'field' }, h('span', {}, 'CPALE daily floor (h)'), num(cfg.cpaleFloor ?? 1.5, 0, 16, false, v => save({ cpaleFloor: v }), 'CPALE floor', 'h')),
         h('label', { class: 'field' }, h('span', {}, 'INTEG daily budget (h)'), num(cfg.integBudget ?? 2, 0, 16, false, v => save({ integBudget: v }), 'INTEG budget', 'h'))),

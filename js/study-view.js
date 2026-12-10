@@ -79,7 +79,7 @@ export async function studyPage(root) {
         [s.activity === 'Assessment' || s.activity === 'Practice questions' ? h('a', { class: 'btnlink', href: assessmentLink(s.subject, s.gid) }, 'Add result') : null,
           h('button', { 'aria-label': 'Remove session', onclick: () => { if (confirm('Remove this session?')) run(() => db.put('sessions', { ...s, removedAt: new Date().toISOString() }), 'remove session'); } }, '×')]));
     const shown = byTrack(live, trackView);
-    const trkSel = h('select', { 'aria-label': 'Track filter' }, [['', 'All tracks'], ['cpale', 'CPALE only'], ['integ', 'Integ only']].map(([v, l]) => h('option', { value: v, selected: v === trackView }, l)));
+    const trkSel = h('select', { 'aria-label': 'Track filter' }, [['', 'All tracks'], ['cpale', 'CPALE only'], ['integ', 'INTEG only']].map(([v, l]) => h('option', { value: v, selected: v === trackView }, l)));
     trkSel.addEventListener('change', () => { trackView = trkSel.value; draw(); });
     return h('section', { class: 'panel study-log' }, h('h2', {}, 'Study log'), h('p', { class: 'mut' }, 'Add time manually when you studied without the focus timer.'),
       h('div', { class: 'planner-fields' }, h('label', {}, 'Date', bind('date', 'date')), h('label', {}, 'Minutes', bind('minutes', 'number', { min: 1 })),
