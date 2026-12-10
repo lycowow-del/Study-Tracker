@@ -157,33 +157,34 @@ Locked hour rule (user, 2026-12-09): weekly hours = **classes + Integ allocation
 - The CPALE planner only sees what remains. It never plans over class time or over an Integ block.
 - One database and one shared budget. The views differ; the hours are one pool.
 
-### 3.8.1 Integ to-do list (inside the Integ page)
-- [ ] An Integ-only to-do list on the Integ page. It reads the shared `tasks` store with `kind: 'integ'`.
-- [ ] Add, tick and remove a task without leaving Integ.
-- [ ] Group by due date: Overdue, Today, This week, Later.
-- [ ] Keep the shared Tasks page as the combined view. One store, two views. No second copy of the data.
+### 3.8.1 INTEG to-do list (inside the INTEG page) — shipped in 0.27.0
+- [x] An INTEG-only to-do list on the INTEG page. It reads the shared `tasks` store with `kind: 'integ'`.
+- [x] Add, tick and remove a task without leaving INTEG.
+- [x] Group by due date: Overdue, Today, This week, Later.
+- [x] Keep the shared Tasks page as the combined view. One store, two views. No second copy of the data.
 
-### 3.8.2 Integ calendar (upcoming work and deadlines)
-- [ ] A month view inside Integ, separate from the CPALE Calendar.
-- [ ] Look: a normal month grid (weeks as rows, days as cells) with a count in the cell ("3 tasks"), like Notion Calendar. Click a day to see its full list.
-- [ ] The to-do list and the calendar are two views of one `tasks` store. A tick on the calendar is the same tick as on the list.
-- [ ] **Assessments are events, not tasks** (user, 2026-12-09). A quiz or any university assessment is a dated event with its subject, type and track. You log the performance on the event, and it goes to the Results tab, which feeds the grade calculator.
-- [ ] Calendar events come from `assessments` (`track: integ`), plus class times and Integ deadlines. Work you tick by hand stays in `tasks`.
-- [ ] Clicking an assessment event opens it: type the score if it is done, or leave it as an upcoming deadline.
-- [ ] Two states on an assessment (user decision, 2026-12-09): **scheduled** (date, subject, type, no score) and **scored**. The calendar shows both. Results and the grade calculator use scored ones only, so an upcoming quiz never counts as zero.
-- [ ] Undated tasks sit in an **Unscheduled** strip next to the month, not in a day cell.
-- [ ] Shows: class times, Integ deadlines, class deadlines (quiz, departmentals, mock boards), exam dates, and term dates.
-- [ ] Default filter is Integ only. A CPALE switch exists but is not the default.
-- [ ] Reads the same `tasks`, `classes`, `integ` and `assessments` stores. Track `integ` decides what shows.
+### 3.8.2 INTEG calendar (upcoming work and deadlines) — shipped in 0.28.0
+- [x] A month view inside INTEG, separate from the CPALE Calendar.
+- [x] Look: a normal month grid (weeks as rows, days as cells) with a count in the cell, like Notion Calendar. Click a day to see its full list.
+- [x] The to-do list and the calendar are two views of one `tasks` store. A tick on the calendar is the same tick as on the list.
+- [x] **Assessments are events, not tasks**. A quiz or any university assessment is a dated event with its subject, type and track. You log the performance on the event, and it goes to the Results tab, which feeds the grade calculator.
+- [x] Calendar events come from `assessments` (`track: integ`), plus class times and INTEG deadlines. Work you tick by hand stays in `tasks`.
+- [x] Clicking an assessment event opens it: type the score if it is done, or leave it as an upcoming deadline.
+- [x] Two states on an assessment: **scheduled** (date, subject, type, no score) and **scored**. The calendar shows both. Results and the grade calculator use scored ones only, so an upcoming quiz never counts as zero.
+- [x] Undated tasks sit in an **Unscheduled** strip next to the month, not in a day cell.
+- [x] Shows: class times, INTEG deadlines, class deadlines (quiz, departmentals, mock boards), exam dates, and term dates.
+- [x] Default filter is INTEG only. A CPALE switch exists but is not the default.
+- [x] Reads the same `tasks`, `classes`, `integ` and `assessments` stores. Track `integ` decides what shows.
 - [ ] Link to the master calendar in Phase 3.6. The master calendar stays the only page that mixes both.
 
-### 3.8.3 Integ planner (set study time by availability)
-- [ ] A planner inside Integ that fills the free hours left after classes.
-- [ ] Rules: classes are fixed busy time. Integ gets its allocation first, then CPALE takes the remainder.
-- [ ] User sets the order (for example FAR, then AFAR, then RFBT ...) or lets the app rank by the weakest result in Integ Results.
-- [ ] Shows what subject to study, on which day, for how long. Rounds to whole minutes.
-- [ ] A week view and a 2-week view, the same horizon as the CPALE planner.
-- [ ] CPALE planner keeps its own plan. The two plans must not claim the same hour twice: a shared "planned hours" check blocks an overlap.
+### 3.8.3 INTEG planner (set study time by availability) — shipped in 0.29.0
+- [x] A planner inside INTEG that fills the free hours left after classes.
+- [x] Rules: classes are fixed busy time. INTEG gets its allocation first, then CPALE takes the remainder.
+- [x] User sets the order (for example FAR, then AFAR, then RFBT ...) or lets the app rank by the weakest result in INTEG Results.
+- [x] Shows what subject to study, on which day, for how long. Rounds to whole 5-minute steps.
+- [x] A week view and a 2-week view, the same horizon as the CPALE planner.
+- [x] CPALE planner keeps its own plan. Saved CPALE minutes are subtracted, and the CPALE floor stays free, so the two plans do not claim the same hour twice.
+- [ ] Manual per-day hours for each side (Auto is done; Manual is still open).
 
 #### CPALE minimum (user decision, 2026-12-09)
 CPALE keeps a floor, so the boards are never pushed to zero when Integ work expands.

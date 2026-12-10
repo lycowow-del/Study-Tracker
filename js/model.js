@@ -173,7 +173,7 @@ export function overall(rows) {
 export function validateAssessment(d, rows, ec) {
   if (!String(d.name || '').trim()) return { ok: false, msg: 'Enter a name.' };
   if (!isDate(d.date)) return { ok: false, msg: 'Enter a valid date.' };
-  if (!rows.length) return { ok: false, msg: 'Add at least one subtopic to the breakdown.' };
+  if (!rows.length && !d.scheduled) return { ok: false, msg: 'Add at least one subtopic to the breakdown, or mark it as scheduled.' };
   if (new Set(rows.map(r => r.groupId)).size !== rows.length) return { ok: false, msg: 'A subtopic appears twice.' };
   const m = String(d.minutes ?? '').trim(); if (m !== '' && !(Number(m) >= 0)) return { ok: false, msg: 'Minutes must be a number of 0 or more.' };
   const e = String(d.expected ?? '').trim(); if (e !== '' && !(Number(e) >= 0 && Number(e) <= 100)) return { ok: false, msg: 'Expected score must be between 0 and 100.' };

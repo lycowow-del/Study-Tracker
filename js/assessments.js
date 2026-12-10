@@ -20,8 +20,8 @@ export async function assessments(root) {
   const groupsOf = () => { const kids = kidsOf(nodes.filter(n => n.subject === S.subj)), out = []; for (const t of kids.get('root:' + S.subj) || []) for (const g of kids.get(t.id) || []) if (g.kind === 'group') out.push({ id: g.id, label: `${t.name} › ${g.name}` }); return out; };
   const gname = id => { const n = nodes.find(x => x.id === id); return n ? n.name : '(removed subtopic)'; };
   const tname = id => (types.find(t => t.id === id) || { name: '(removed type)' }).name;
-  const blank = () => ({ id: null, subject: S.subj, track: param('track') === 'integ' ? 'integ' : 'cpale', name: '', typeId: (toolsFor(types, S.subj)[0] || {}).id || '', date: today(), time: '', minutes: '', difficulty: '', attemptKind: 'first', attemptNo: 1, expected: '', notes: '', correctiveAction: '', errorCounts: {}, rows: [] });
-  const fromRec = a => ({ ...a, minutes: a.minutes ?? '', expected: a.expected ?? '', time: a.time || '', errorCounts: { ...a.errorCounts },
+  const blank = () => ({ id: null, subject: S.subj, track: param('track') === 'integ' ? 'integ' : 'cpale', name: '', typeId: (toolsFor(types, S.subj)[0] || {}).id || '', date: today(), time: '', minutes: '', difficulty: '', attemptKind: 'first', attemptNo: 1, expected: '', notes: '', correctiveAction: '', errorCounts: {}, rows: [], scheduled: false });
+  const fromRec = a => ({ ...a, minutes: a.minutes ?? '', expected: a.expected ?? '', time: a.time || '', errorCounts: { ...a.errorCounts }, scheduled: !!a.scheduled || !(rowsBy.get(a.id) || []).length,
     rows: (rowsBy.get(a.id) || []).map(r => ({ groupId: r.groupId, mode: r.mode, correct: r.correct ?? '', total: r.total ?? '', unanswered: r.unanswered ?? '', pct: r.pct ?? '' })) });
 
   const form = () => {
@@ -43,6 +43,8 @@ export async function assessments(root) {
     };
     kind.addEventListener('change', () => { d.kindTouched = true; });
     const name = bind('name', 'text', { placeholder: 'e.g. FAR pre-board 1', style: 'width:260px' }); name.addEventListener('input', upd);
+    const sched = h('input', { type: 'checkbox' }); sched.checked = !!d.scheduled;
+    sched.addEventListener('change', () => { d.scheduled = sched.checked; draw(); });
     const rowsBox = h('div', { class: 'form' });
     for (const r of d.rows) if (tool.entry !== 'both' && r.mode !== tool.entry) r.mode = tool.entry;
     const drawRows = () => rowsBox.replaceChildren(...d.rows.map((r, i) => {
@@ -61,8 +63,10 @@ export async function assessments(root) {
     return h('div', { class: 'panel form', style: 'margin-bottom:10px' }, h('h2', {}, d.id ? 'Edit assessment' : 'Log assessment'),
       h('div', { class: 'frow' }, fld('Name', name), fld('Type', typeSel), fld('Date', bind('date', 'date')), fld('Time (optional)', bind('time', 'time')),
         tool.trackTime ? fld('Minutes spent', bind('minutes', 'number', { min: 0 })) : null, fld('Difficulty', sel('difficulty', [['', '–'], ...DIFF.map(x => [x, x])])), fld('Attempt', kind), info,
-        fld('Track', trk), fld('Expected score % (before checking)', bind('expected', 'number', { min: 0, max: 100 }))),
-      h('h2', {}, 'Subtopic breakdown (required)'), rowsBox, h('div', {}, addSel, groupsOf().length ? '' : h('span', { class: 'mut' }, ' No topics in this subject yet. Add them in Syllabus first.')),
+        fld('Track', trk), fld('Expected score % (before checking)', bind('expected', 'number', { min: 0, max: 100 })),
+        h('label', {}, sched, ' Scheduled (no score yet)')),
+      d.scheduled ? h('p', { class: 'mut' }, 'This is a dated event. It shows on the calendar and in Results, but it does not count as zero or feed the grade until you add the score.') : null,
+      h('h2', {}, d.scheduled ? 'Subtopic breakdown (optional)' : 'Subtopic breakdown (required)'), rowsBox, h('div', {}, addSel, groupsOf().length ? '' : h('span', { class: 'mut' }, ' No topics in this subject yet. Add them in Syllabus first.')),
       h('h2', {}, 'Mistakes by category (counts)'), h('div', { class: 'frow' }, ecs),
       fld('Notes', ta('notes')), fld('Corrective action', ta('correctiveAction')),
       h('div', { class: 'tool' }, h('button', { onclick: save }, 'Save'), h('button', { onclick: () => { S.draft = null; draw(); } }, 'Cancel')));
@@ -74,7 +78,7 @@ export async function assessments(root) {
     for (const [k, v] of Object.entries(d.errorCounts)) { const s = String(v).trim(); if (s === '') continue; if (!/^\d+$/.test(s)) { toast('Error counts must be whole numbers.', 'err'); return; } if (+s > 0) ec[k] = +s; }
     const chk = validateAssessment(d, rows, ec); if (!chk.ok) { toast(chk.msg, 'err'); return; }
     const id = d.id || 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), now = new Date().toISOString();
-    const a = { id, subject: d.subject, track: normTrack(d.track), name: d.name.trim(), typeId: d.typeId, date: d.date, time: d.time || '', minutes: (!tool.trackTime || String(d.minutes).trim() === '') ? null : Number(d.minutes), difficulty: d.difficulty,
+    const a = { id, subject: d.subject, track: normTrack(d.track), name: d.name.trim(), typeId: d.typeId, date: d.date, time: d.time || '', minutes: (!tool.trackTime || String(d.minutes).trim() === '') ? null : Number(d.minutes), difficulty: d.difficulty, scheduled: !!d.scheduled,
       attemptKind: d.attemptKind, attemptNo: d.attemptNo, expected: String(d.expected).trim() === '' ? null : Number(d.expected), notes: (d.notes || '').trim(), correctiveAction: (d.correctiveAction || '').trim(),
       errorCounts: ec, createdAt: d.createdAt || now, updatedAt: now, removedAt: null };
     const sig = signature(a, rows), dup = list.find(x => x.id !== id && signature(x, rowsBy.get(x.id) || []) === sig);
@@ -111,7 +115,7 @@ export async function assessments(root) {
       tbl.append(h('tr', {}, h('td', {}, h('button', { onclick: () => { open ? S.open.delete(a.id) : S.open.add(a.id); draw(); } }, open ? '▾' : '▸')), h('td', {}, a.date), h('td', {}, a.name),
         h('td', {}, h('span', { class: 'track-tag ' + trackOf(a) }, trackLabel(a.track))), h('td', {}, tname(a.typeId)),
         h('td', {}, `${a.attemptKind === 'repeat' ? 'Repeat' : 'First'} #${a.attemptNo}`),
-        h('td', { title: ov.nUnknown ? `${ov.nUnknown} percent-only row(s) not included in the weighted score` : '' }, ov.mode === 'weighted' ? `${fmt(ov.score)} (${ov.C}/${ov.T})${ov.nUnknown ? ' *' : ''}` : ov.mode === 'unweighted' ? `${fmt(ov.score)} (n unknown)` : '–'),
+        h('td', { title: ov.nUnknown ? `${ov.nUnknown} percent-only row(s) not included in the weighted score` : '' }, ov.mode === 'weighted' ? `${fmt(ov.score)} (${ov.C}/${ov.T})${ov.nUnknown ? ' *' : ''}` : ov.mode === 'unweighted' ? `${fmt(ov.score)} (n unknown)` : a.scheduled ? 'Scheduled' : '–'),
         h('td', {}, fmt(ov.accuracy)), h('td', {}, ov.mode === 'weighted' ? ov.U : '–'), h('td', {}, a.minutes ?? '–'), h('td', {}, a.difficulty || '–'),
         h('td', {}, a.expected != null ? `${a.expected}% → ${fmt(ov.score)}` : '–'),
         h('td', {}, h('button', { onclick: () => { S.draft = fromRec(a); draw(); scrollTo(0, 0); root.scrollTop = 0; } }, 'Edit'), ' ',

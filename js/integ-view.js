@@ -4,23 +4,28 @@ import { SUBJECTS, localISO, overall } from './model.js';
 import { getSubj, setSubj } from './views.js';
 import { DAY_NAMES, WEEK_ORDER, grade, whatIf, normCfg, validClass, overlap, hoursOf, weeklyHours, classesByDay } from './integ.js';
 import { addDays, freeHours, classHoursOn } from './planner.js';
-import { normTask, inTerm } from './tasks.js';
+import { normTask, inTerm, classEntries } from './tasks.js';
 import { trackOf, entriesForType, typeAverage } from './track.js';
+import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
 const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
-  const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj() };
-  if (!['grades', 'results', 'classes', 'week'].includes(S.tab)) S.tab = 'grades';
-  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map();
+  const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null };
+  if (!['grades', 'results', 'classes', 'todo', 'calendar', 'planner', 'week'].includes(S.tab)) S.tab = 'grades';
+  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [];
   const load = async () => {
     [classes, rows, tasks, assess, aRows, types] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes()]);
     plan = await db.planCfg();
+    cpaleItems = await db.all('plan');
     progress = Object.fromEntries((await db.all('progress')).map(p => [p.id, p]));
     term = (await db.get('settings', 'integTerm')) || { start: '', end: '' };
     if (!term.start && !term.end) term = { start: '', end: '' };
+    exam = ((await db.get('settings', 'exam')) || {}).date || '';
+    const savedIp = (await db.get('settings', 'integPlan')) || {};
+    ip = { items: Array.isArray(savedIp.items) ? savedIp.items : [], mode: savedIp.mode === 'weakest' ? 'weakest' : 'order', order: Array.isArray(savedIp.order) && savedIp.order.length ? savedIp.order : [...SUBJECTS] };
     // One score per saved assessment, computed the same way Assessment History shows it.
     const by = new Map();
     for (const r of aRows) (by.get(r.assessmentId) || by.set(r.assessmentId, []).get(r.assessmentId)).push(r);
@@ -99,7 +104,7 @@ export async function integPage(root) {
       h('tr', {}, ['Date', 'Name', 'Type', 'Attempt', 'Score'].map(x => h('th', {}, x))),
       ...list.map(a => h('tr', {}, h('td', {}, a.date), h('td', {}, a.name), h('td', {}, typeName(a.typeId)),
         h('td', {}, a.attemptKind === 'repeat' ? `Repeat #${a.attemptNo}` : 'First'),
-        h('td', {}, a.score == null ? '–' : fmt(a.score) + '%'))));
+        h('td', {}, a.score == null ? (a.scheduled ? 'Scheduled' : '–') : fmt(a.score) + '%'))));
     return h('section', { class: 'panel' },
       h('h2', {}, 'INTEG results · ' + S.subj),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'Only results you logged with the INTEG track are here. They are also stored once, so the same row shows in Assessment History and feeds the grade calculator.'),
@@ -147,10 +152,129 @@ export async function integPage(root) {
       h('div', { class: 'integ-cards' }, ...SUBJECTS.map(s => card(s, hrs(weeklyHours(classes, s)), 'per week'))));
   };
 
-  // ---- week: classes first, then the free hours ----
-  const weekPanel = () => {
-    const today = localISO(), days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
-    const f = { subject: S.subj };
+  // ---- planner: INTEG hours first, CPALE floor kept ----
+  const subjectAvg = id => typeAverage(assess.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.subject === id).map(a => scoreMap.get(a.id))).avg;
+  const saveIp = patch => { S.preview = null; run(async () => { await db.put('settings', { key: 'integPlan', ...ip, ...patch }); }, 'integ plan'); };
+  const plannerPanel = () => {
+    const today = localISO(), horizon = S.horizon;
+    const scores = Object.fromEntries(SUBJECTS.map(id => [id, subjectAvg(id)]));
+    const ranked = rankSubjects({ subjects: SUBJECTS, scores, mode: ip.mode, order: ip.order });
+    const order = [...ip.order.filter(id => SUBJECTS.includes(id)), ...SUBJECTS.filter(id => !ip.order.includes(id))];
+    const gen = () => { S.preview = buildIntegPlan({ start: today, horizon, cfg: plan, classes, term, subjects: SUBJECTS, scores, order, mode: ip.mode, cpalePlan: cpaleItems, now: new Date().toISOString() }); draw(); };
+    const accept = () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: S.preview.items }); S.preview = null; toast('INTEG plan saved'); }, 'save integ plan');
+    const move = (i, delta) => { const a = [...order]; const j = i + delta; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveIp({ order: a }); };
+    const saved = ip.items.filter(i => i.date >= today && i.date <= addDays(today, horizon - 1)).sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject));
+    const itemRow = i => {
+      const box = h('input', { type: 'checkbox', checked: !!i.done, 'aria-label': 'Done: ' + i.subject });
+      box.addEventListener('change', () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => x.id === i.id ? { ...x, done: box.checked } : x) }); }, 'integ plan item'));
+      return h('div', { class: 'plan-item' }, box, h('b', {}, i.subject), h('span', {}, i.date.slice(5)), h('span', { class: 'mut' }, `${i.minutes} min`),
+        h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(i.subject)}&note=${encodeURIComponent(i.subject + ' INTEG study')}` }, 'Start'),
+        h('button', { onclick: () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.filter(x => x.id !== i.id) }); }, 'remove integ plan item') }, '×'));
+    };
+    const pv = S.preview;
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'INTEG planner'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. INTEG takes its daily budget, the CPALE floor stays free, and the rest goes to CPALE. One subject a day keeps the focus.'),
+      h('div', { class: 'tool' }, h('button', { class: S.horizon === 7 ? 'on' : '', onclick: () => { S.horizon = 7; draw(); } }, '7 days'),
+        h('button', { class: S.horizon === 14 ? 'on' : '', onclick: () => { S.horizon = 14; draw(); } }, '2 weeks'),
+        h('span', { style: 'flex:1' }),
+        h('button', { class: ip.mode === 'order' ? 'on' : '', onclick: () => saveIp({ mode: 'order' }) }, 'My order'),
+        h('button', { class: ip.mode === 'weakest' ? 'on' : '', onclick: () => saveIp({ mode: 'weakest' }) }, 'Weakest first')),
+      ip.mode === 'weakest'
+        ? h('div', { class: 'tool' }, h('span', { class: 'mut' }, 'Ranked by lowest INTEG result: '), ...ranked.map((id, i) => h('span', { class: 'chip2' }, `${i + 1}. ${id}${scores[id] == null ? '' : ' · ' + fmt(scores[id]) + '%'}`)))
+        : h('div', { class: 'order-list' }, ...order.map((id, i) => h('div', { class: 'order-item' }, h('b', {}, id), h('span', { class: 'mut' }, scores[id] == null ? 'no result' : fmt(scores[id]) + '%'),
+          h('button', { onclick: () => move(i, -1), disabled: i === 0, title: 'Move up' }, '↑'), h('button', { onclick: () => move(i, 1), disabled: i === order.length - 1, title: 'Move down' }, '↓')))),
+      h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: gen }, pv ? 'Suggest again' : `Suggest a plan for the next ${horizon} days`)),
+      pv ? h('div', { class: 'panel', style: 'margin-top:8px' }, h('h3', {}, 'Suggested INTEG plan (not saved yet)'),
+        ...pv.days.map(d => h('div', { class: 'plan-day' }, h('b', {}, `${d.date.slice(5)} · ${d.subject || '—'}`), h('span', {}, `${d.minutes} min`),
+          h('span', { class: 'mut' }, `free ${(d.freeMin / 60).toFixed(1)} h · CPALE ${(d.used / 60).toFixed(1)} h · room ${(d.room / 60).toFixed(1)} h`),
+          d.room < d.budget ? h('span', { class: 'mut' }, ` · budget ${(d.budget / 60).toFixed(1)} h`) : null)),
+        h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: accept }, 'Accept and save this plan'), h('button', { onclick: () => { S.preview = null; draw(); } }, 'Discard'))) : null,
+      h('h3', { style: 'margin-top:14px' }, 'Saved INTEG plan'),
+      saved.length ? saved.map(itemRow) : h('p', { class: 'mut' }, 'No saved INTEG plan yet. Suggest one, then accept it.'));
+  };
+
+  // ---- month calendar: tasks, assessments, classes and term dates ----
+  const shiftMonth = (month, delta) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + delta, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const saveScore = (a, value) => {
+    const pct = Number(value);
+    if (!(pct >= 0 && pct <= 100)) { toast('Enter a score from 0 to 100.', 'err'); return; }
+    run(async () => {
+      await db.put('assessments', { ...a, scheduled: false, updatedAt: new Date().toISOString() });
+      await db.put('assessmentRows', { id: a.id + '|cal', assessmentId: a.id, groupId: '', mode: 'pct', pct, correct: '', total: '', unanswered: '' });
+    }, 'score calendar event');
+  };
+  const calPanel = () => {
+    const today = localISO(), month = S.calMonth;
+    const first = month + '-01', lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    const off = (new Date(first + 'T00:00:00').getDay() + 6) % 7;
+    const start = addDays(first, -off), end = addDays(start, 41);
+    const scope = S.calScope, inScope = kind => scope === 'all' || kind === scope;
+    const by = new Map();
+    const add = (date, e) => { if (!date) return; (by.get(date) || by.set(date, []).get(date)).push(e); };
+    for (const t of tasks.map(x => normTask(x))) if (!t.removedAt && t.due && inScope(t.kind)) add(t.due, { type: 'task', t });
+    for (const a of assess) if (!a.removedAt && trackOf(a) === 'integ' && (scope === 'all' || scope === 'integ')) add(a.date, { type: 'assess', a });
+    for (const c of classEntries(classes, start, end, term)) if (scope === 'all' || scope === 'integ') add(c.date, { type: 'class', c });
+    if (term.start) add(term.start, { type: 'term', title: 'Term starts' });
+    if (term.end) add(term.end, { type: 'term', title: 'Term ends' });
+    if (exam && scope !== 'integ') add(exam, { type: 'exam', title: 'CPALE exam' });
+    const label = e => e.type === 'task' ? e.t.title : e.type === 'assess' ? e.a.name : e.type === 'class' ? `${e.c.subject} class` : e.title;
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const date = addDays(start, i), list = by.get(date) || [];
+      cells.push(h('button', { type: 'button', class: 'integ-cell' + (date.slice(0, 7) !== month ? ' out' : '') + (date === today ? ' today' : '') + (date === S.calDay ? ' sel' : ''), onclick: () => { S.calDay = date; draw(); }, title: list.map(label).join(' · ') || date },
+        h('span', { class: 'd' }, String(Number(date.slice(8, 10)))),
+        list.length ? h('span', { class: 'n' }, String(list.length)) : null,
+        h('span', { class: 'dots' }, ...list.slice(0, 4).map(e => h('i', { class: 'dot ' + e.type })))));
+    }
+    const dayList = by.get(S.calDay) || [];
+    const items = dayList.map(e => {
+      if (e.type === 'task') {
+        const t = e.t, box = h('input', { type: 'checkbox', checked: t.done, 'aria-label': 'Done: ' + t.title });
+        box.addEventListener('change', () => run(() => db.put('tasks', { ...t, done: box.checked }), 'task done'));
+        return h('div', { class: 'integ-cal-item' }, box, h('span', {}, t.title), h('span', { class: 'mut' }, t.subject || '–'));
+      }
+      if (e.type === 'assess') {
+        const a = e.a, sc = scoreMap.get(a.id);
+        if (sc != null) return h('div', { class: 'integ-cal-item' }, h('span', {}, a.name), h('span', { class: 'mut' }, typeName(a.typeId)), h('b', {}, fmt(sc) + '%'));
+        const inp = h('input', { type: 'number', min: 0, max: 100, step: 0.01, placeholder: 'score %', 'aria-label': 'Score for ' + a.name, style: 'width:86px' });
+        return h('div', { class: 'integ-cal-item' }, h('span', {}, a.name), h('span', { class: 'mut' }, typeName(a.typeId)), inp, h('button', { onclick: () => saveScore(a, inp.value) }, 'Save'));
+      }
+      if (e.type === 'class') return h('div', { class: 'integ-cal-item' }, h('span', {}, `${e.c.start}–${e.c.end} ${e.c.subject}`), h('span', { class: 'mut' }, e.c.room || 'Class'));
+      return h('div', { class: 'integ-cal-item' }, h('span', {}, e.title), h('span', { class: 'mut' }, 'Date'));
+    });
+    const unscheduled = tasks.map(x => normTask(x)).filter(t => !t.removedAt && !t.due && t.kind === 'integ' && !t.done);
+    const nav = h('div', { class: 'calendar-filters' },
+      h('button', { onclick: () => { S.calMonth = shiftMonth(month, -1); S.calDay = S.calMonth + '-01'; draw(); } }, '←'),
+      h('strong', { style: 'min-width:74px;text-align:center' }, month),
+      h('button', { onclick: () => { S.calMonth = shiftMonth(month, 1); S.calDay = S.calMonth + '-01'; draw(); } }, '→'),
+      h('button', { onclick: () => { S.calMonth = today.slice(0, 7); S.calDay = today; draw(); } }, 'Today'),
+      h('span', { style: 'flex:1' }),
+      ...['integ', 'cpale', 'all'].map(k => h('button', { class: scope === k ? 'on' : '', onclick: () => { S.calScope = k; draw(); } }, k === 'integ' ? 'INTEG' : k === 'cpale' ? 'CPALE' : 'All')));
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'INTEG calendar'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Tasks, assessments, class times and term dates in one month. A tick here is the same tick as on the To-do tab and the Tasks page.'),
+      nav,
+      h('div', { class: 'integ-month' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => h('div', { class: 'integ-dow' }, d)), ...cells),
+      h('div', { class: 'integ-cal-daylist' }, h('h3', {}, new Date(S.calDay + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
+        items.length ? items : h('p', { class: 'mut' }, 'Nothing on this day.')),
+      unscheduled.length ? h('div', { class: 'integ-unscheduled' }, h('strong', {}, `Unscheduled (${unscheduled.length})`), ...unscheduled.map(t => h('span', { class: 'chip2' }, t.title))) : null,
+      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: '#/calendar' }, 'CPALE calendar'), h('a', { class: 'btnlink', href: '#/tasks' }, 'All tasks')));
+  };
+
+  // ---- to-do: INTEG-only view of the shared tasks store ----
+  const todoPanel = () => {
+    const today = localISO(), weekEnd = addDays(today, 7);
+    const mine = tasks.map(t => normTask(t)).filter(t => t.kind === 'integ');
+    const open = mine.filter(t => !t.done);
+    const groups = [
+      ['Overdue', open.filter(t => t.due && t.due < today)],
+      ['Today', open.filter(t => t.due === today)],
+      ['This week', open.filter(t => t.due && t.due > today && t.due <= weekEnd)],
+      ['Later', open.filter(t => !t.due || t.due > weekEnd)]
+    ];
+    const done = mine.filter(t => t.done);
+    const f = { subject: S.subj, due: today };
     const title = h('input', { type: 'text', placeholder: 'INTEG task', 'aria-label': 'INTEG task title' });
     const subj = h('select', { 'aria-label': 'Task subject' }, SUBJECTS.map(s => h('option', { value: s, selected: s === f.subject }, s)));
     subj.addEventListener('change', () => { f.subject = subj.value; });
@@ -161,10 +285,32 @@ export async function integPage(root) {
       if (!t) { toast('Give the task a title.', 'err'); return; }
       run(() => db.put('tasks', normTask({ ...f, title: t, due: due.value, kind: 'integ', id: uid(), createdAt: new Date().toISOString() })), 'add integ task');
     };
+    title.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    const row = (t, isDone = false) => {
+      const box = h('input', { type: 'checkbox', checked: isDone, 'aria-label': 'Done: ' + t.title });
+      box.addEventListener('change', () => run(() => db.put('tasks', { ...t, done: box.checked }), 'integ task done'));
+      return h('div', { class: 'todo-row' + (isDone ? ' todo-done' : '') },
+        box, h('span', { class: 'todo-title' }, t.title), h('span', { class: 'mut' }, t.subject || '–'),
+        h('span', { class: 'mut' }, t.due ? t.due.slice(5) : 'no date'),
+        h('button', { 'aria-label': 'Remove task', onclick: () => { if (confirm(`Remove "${t.title}"?`)) run(() => db.del('tasks', t.id), 'remove integ task'); } }, '×'));
+    };
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'INTEG to-do'),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'One list for INTEG work. It is the same task store as the Tasks page and the Calendar, so a tick here is a tick there.'),
+      h('div', { class: 'task-form' }, title, subj, due, h('button', { class: 'btn-primary', onclick: add }, '+ Add task')),
+      ...groups.map(([label, list]) => h('section', { class: 'todo-group' },
+        h('div', { class: 'todo-head' }, h('strong', {}, label), h('span', { class: 'mut' }, `${list.length}`)),
+        list.length ? list.map(t => row(t)) : h('p', { class: 'mut' }, 'Nothing here.'))),
+      done.length ? h('details', { class: 'more', style: 'margin-top:8px' }, h('summary', {}, `Done (${done.length})`), done.map(t => row(t, true))) : null,
+      h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: '#/tasks' }, 'All tasks'), h('a', { class: 'btnlink', href: '#/calendar' }, 'Calendar')));
+  };
+
+  // ---- week: classes first, then the free hours ----
+  const weekPanel = () => {
+    const today = localISO(), days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
     return h('section', { class: 'panel' },
       h('h2', {}, 'INTEG week'),
       h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. The rest is free hours for INTEG work. Tasks are shared with the Tasks page and the Calendar.'),
-      h('div', { class: 'planner-fields' }, title, subj, due, h('button', { onclick: add }, '+ Add INTEG task')),
       h('div', { class: 'integ-week' }, ...days.map(date => {
         const dow = new Date(date + 'T00:00:00').getDay();
         const cls = classes.filter(c => Number(c.day) === dow && inTerm(date, term));
@@ -183,9 +329,9 @@ export async function integPage(root) {
   const draw = () => {
     root.replaceChildren(...[
       h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Shares the study data with the CPALE tracker.')),
-      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
+      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule'], ['todo', 'To-do'], ['calendar', 'Calendar'], ['planner', 'Planner'], ['week', 'Week']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
       ['grades', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
-      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : S.tab === 'classes' ? classPanel() : weekPanel()
+      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : S.tab === 'classes' ? classPanel() : S.tab === 'todo' ? todoPanel() : S.tab === 'calendar' ? calPanel() : S.tab === 'planner' ? plannerPanel() : weekPanel()
     ].filter(Boolean));
   };
   try { await load(); draw(); } catch (e) { report(e, 'integ'); }

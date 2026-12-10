@@ -195,3 +195,38 @@ refuse to plan the same hour twice.
 - The last visible "Screening" labels now say "Rate".
 - INTEG is capitalised in the brand, track filters, planner note, Tasks page, grade page and task form.
 - On narrow screens the study block header wraps, and its buttons move to their own line.
+
+---
+
+## 15. Changes shipped in 0.27.0 (2026-12-10)
+
+- INTEG page has a **To-do** tab. It reads the shared `tasks` store with `kind: 'integ'`.
+- You can add, tick and remove a task there.
+- Tasks group by due date: Overdue, Today, This week, Later. Done tasks fold under "Done".
+- The old add-task form in the Week tab is gone. The To-do tab owns it now. The shared Tasks page still shows all tasks.
+
+---
+
+## 16. Changes shipped in 0.28.0 (2026-12-10)
+
+- INTEG page has a **Calendar** tab with a month grid (Monday start, 42 cells).
+- Each cell shows a count and small dots for tasks, assessments, classes and term dates. Click a day to see its list.
+- The default filter is INTEG. CPALE and All switches are there.
+- Tasks tick from the calendar, and the To-do tab sees the same change.
+- Assessments show as events. A scheduled assessment can take a score from the day list.
+- Assessments now have a **scheduled** state: date, subject and type, with no score. It shows on the calendar and in Results, but it does not count as zero or feed the grade.
+- Undated INTEG tasks sit in an **Unscheduled** strip.
+- The month header has previous, next and Today buttons.
+
+---
+
+## 17. Changes shipped in 0.29.0 (2026-12-10)
+
+- INTEG page has a **Planner** tab.
+- It fills the free hours after classes. INTEG takes its daily budget, the CPALE floor stays free, and the rest goes to CPALE.
+- One subject a day keeps the focus. You can set the order or rank by the weakest INTEG result.
+- A 7-day or 2-week view. Minutes are whole 5-minute steps.
+- The suggested plan shows free hours, saved CPALE hours and the INTEG room before you save it.
+- Saved INTEG plan items can be ticked, started in Study, or removed.
+- Saved CPALE plan minutes are subtracted, so the two plans do not claim the same hour twice.
+- Manual per-day hours for each side are still open.
