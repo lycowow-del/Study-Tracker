@@ -1,6 +1,6 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, kidsOf, filesUnder, depthOf } from './model.js';
+import { SUBJECTS, kidsOf, filesUnder, depthOf, nodeTrack } from './model.js';
 import { getSubj, setSubj } from './views.js';
 import { selfPct } from './sprint2.js';
 
@@ -19,7 +19,7 @@ export async function screening(root) {
 
   // Every leaf in the subject, in syllabus order, with its depth for indentation.
   const units = () => {
-    const out = [], kids = kidsOf(nodes);
+    const out = [], kids = kidsOf(nodes.filter(n => nodeTrack(n) === 'cpale'));
     for (const t of (kids.get('root:' + S.subj) || [])) {
       for (const g of (kids.get(t.id) || [])) {
         if (g.kind !== 'group') continue;

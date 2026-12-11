@@ -93,7 +93,8 @@ export async function seed() {
 async function numberCodes() {
   if (await get('meta', 'numbered1')) return;
   try {
-    const nodes = await all('nodes'), changed = applyBlockCodes(nodes);
+    // Block codes belong to the CPALE tree only. INTEG topics keep their own names.
+    const nodes = await all('nodes'), changed = applyBlockCodes(nodes.filter(n => n.track !== 'integ'));
     if (changed.length) await putMany('nodes', changed);
     await put('meta', { key: 'numbered1', value: new Date().toISOString() });
   } catch (e) { await logError(e, 'numbering'); }

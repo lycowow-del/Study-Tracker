@@ -1,12 +1,13 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, localISO, overall } from './model.js';
+import { SUBJECTS, localISO, overall, kidsOf, filesUnder, markRemoved, nodeTrack } from './model.js';
 import { getSubj, setSubj } from './views.js';
 import { DAY_NAMES, WEEK_ORDER, grade, whatIf, normCfg, validClass, overlap, hoursOf, weeklyHours, classesByDay } from './integ.js';
 import { addDays, freeHours, classHoursOn } from './planner.js';
 import { normTask, inTerm, classEntries } from './tasks.js';
 import { trackOf, entriesForType, typeAverage } from './track.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
+import { PHASES, summarize, stagesOf, scoreOf, isComplete, needsReview, withStage, parseTopicNames } from './integ-topics.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
@@ -14,10 +15,10 @@ const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
   const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'grades', subj: getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null };
-  if (!['grades', 'results', 'classes'].includes(S.tab)) S.tab = 'grades';
-  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [];
+  if (!['grades', 'tracker', 'results', 'classes'].includes(S.tab)) S.tab = 'grades';
+  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [], nodes = [];
   const load = async () => {
-    [classes, rows, tasks, assess, aRows, types] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes()]);
+    [classes, rows, tasks, assess, aRows, types, nodes] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes(), db.all('nodes')]);
     plan = await db.planCfg();
     cpaleItems = await db.all('plan');
     progress = Object.fromEntries((await db.all('progress')).map(p => [p.id, p]));
@@ -93,6 +94,110 @@ export async function integPage(root) {
         card('What-if target', w.needed == null ? '–' : fmt(Math.max(0, w.needed)) + '%', w.message, w.status === 'impossible' ? 'bad' : w.status === 'secure' ? 'ok' : '')));
   };
   const card = (label, value, sub, tone = '') => h('div', { class: 'integ-card ' + tone }, h('span', {}, label), h('strong', {}, value), h('small', {}, sub));
+
+  // ---- tracker: the INTEG syllabus, three phases, weighted mastery ----
+  // The tree uses the same stores as the CPALE syllabus (nodes + progress), marked with track: 'integ'.
+  // A subject root is created on the first chapter, so nothing is seeded and the user builds the list.
+  const myNodes = () => nodes.filter(n => n.subject === S.subj && nodeTrack(n) === 'integ' && !n.removedAt);
+  const rootNode = () => myNodes().find(n => n.kind === 'topic' && !n.parent) || null;
+  const chapters = () => { const r = rootNode(); return r ? myNodes().filter(n => n.kind === 'group' && n.parent === r.id).sort((a, b) => a.order - b.order) : []; };
+  const topicsIn = ch => myNodes().filter(n => n.kind === 'file' && n.parent === ch.id).sort((a, b) => a.order - b.order);
+  const nowISO = () => new Date().toISOString();
+  const ensureRoot = async () => {
+    const r = rootNode();
+    if (r) return r;
+    const t = { id: `i:${S.subj}:sheet`, subject: S.subj, track: 'integ', kind: 'topic', parent: null, name: S.subj, order: 0, createdAt: nowISO(), updatedAt: nowISO(), removedAt: null };
+    await db.put('nodes', t); return t;
+  };
+  const addChapter = name => run(async () => {
+    const r = await ensureRoot();
+    const order = myNodes().filter(n => n.kind === 'group' && n.parent === r.id).length;
+    await db.put('nodes', { id: 'i:' + S.subj + ':' + uid(), subject: S.subj, track: 'integ', kind: 'group', parent: r.id, name: name.trim(), order, createdAt: nowISO(), updatedAt: nowISO(), removedAt: null });
+  }, 'add INTEG chapter');
+  const addTopic = (ch, name) => run(async () => {
+    const order = myNodes().filter(n => n.kind === 'file' && n.parent === ch.id).length;
+    await db.put('nodes', { id: 'i:' + S.subj + ':' + uid(), subject: S.subj, track: 'integ', kind: 'file', parent: ch.id, name: name.trim(), order, createdAt: nowISO(), updatedAt: nowISO(), removedAt: null });
+  }, 'add INTEG topic');
+  const renameNode = (n, name) => { const v = name.trim(); if (!v || v === n.name) return; run(() => db.put('nodes', { ...n, name: v, updatedAt: nowISO() }), 'rename INTEG topic'); };
+  const removeNode = n => {
+    const items = filesUnder(n.id, kidsOf(nodes));
+    const label = n.kind === 'file' ? n.name : `${n.name} with ${items.length} topic(s)`;
+    if (!confirm(`Remove "${label}"? You can restore it in Settings > Recently removed.`)) return;
+    run(() => db.putMany('nodes', markRemoved(nodes, n.id, nowISO())), 'remove INTEG topic');
+  };
+  const patchProgress = (n, patch) => run(() => db.put('progress', { ...(progress[n.id] || { id: n.id }), ...patch, updatedAt: nowISO() }), 'INTEG topic');
+  const setStage = (n, key, on) => run(() => db.put('progress', withStage(progress[n.id] || { id: n.id }, key, on)), 'INTEG phase');
+
+  const trackerPanel = () => {
+    const today = localISO(), chs = chapters(), ids = chs.flatMap(ch => topicsIn(ch).map(t => t.id));
+    const sum = summarize(ids, progress, today);
+    const flagged = new Set(ids.filter(id => needsReview(progress[id], today)));
+    const topicRow = t => {
+      const rec = progress[t.id] || {}, stages = stagesOf(rec);
+      const phases = PHASES.map(([key, label]) => {
+        const inp = h('input', { type: 'checkbox', checked: stages[key], 'aria-label': label + ' done: ' + t.name, title: label });
+        inp.addEventListener('change', () => setStage(t, key, inp.checked));
+        return h('label', { class: 'trk-stage', title: label }, inp, h('span', {}, label.slice(0, 1)));
+      });
+      const talked = h('input', { type: 'checkbox', checked: !!rec.discussedOn, 'aria-label': 'Discussed: ' + t.name });
+      talked.addEventListener('change', () => patchProgress(t, { discussedOn: talked.checked ? (rec.discussedOn || today) : '' }));
+      const date = h('input', { type: 'date', value: rec.discussedOn || '', 'aria-label': 'Date discussed: ' + t.name, disabled: !rec.discussedOn });
+      date.addEventListener('change', () => patchProgress(t, { discussedOn: date.value }));
+      const conf = h('select', { class: 'self', 'aria-label': 'Confidence: ' + t.name },
+        [['', 'Rate 1–10'], ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => [String(n), `${n} ${n >= 8 ? 'High' : n >= 5 ? 'Medium' : 'Low'}`])]
+          .map(([v, l]) => h('option', { value: v, selected: String(rec.self == null ? '' : rec.self) === v }, l)));
+      conf.addEventListener('change', () => patchProgress(t, { self: conf.value === '' ? null : Number(conf.value) }));
+      return h('div', { class: 'trk-topic' },
+        h('div', { class: 'trk-top' }, h('input', { class: 'trk-name', value: t.name, 'aria-label': 'Topic name', onchange: e => renameNode(t, e.target.value) }),
+          h('span', { class: 'trk-score' + (scoreOf(rec) >= 100 ? ' ok' : '') }, scoreOf(rec) + '%'),
+          h('button', { class: 'trk-x', 'aria-label': 'Remove ' + t.name, onclick: () => removeNode(t) }, '×')),
+        h('div', { class: 'trk-controls' }, phases, h('span', { class: 'trk-sep' }), h('label', { class: 'trk-disc' }, talked, 'Discussed'), date, conf,
+          flagged.has(t.id) ? h('span', { class: 'trk-flag', title: `Low confidence, or not touched for ${14} days` }, 'review') : null));
+    };
+    const chapterBlock = ch => {
+      const list = topicsIn(ch), doneN = list.filter(t => isComplete(progress[t.id])).length;
+      const name = h('input', { class: 'trk-ch-name', value: ch.name, 'aria-label': 'Chapter name', onchange: e => renameNode(ch, e.target.value) });
+      const add = h('input', { type: 'text', placeholder: 'New topic', 'aria-label': 'New topic in ' + ch.name });
+      const btn = h('button', { onclick: () => { const v = add.value.trim(); if (!v) { toast('Type a topic name.', 'err'); return; } addTopic(ch, v); } }, '+ Add');
+      add.addEventListener('keydown', e => { if (e.key === 'Enter') btn.click(); });
+      return h('section', { class: 'trk-chapter' },
+        h('div', { class: 'trk-ch-head' }, name, h('span', { class: 'mut' }, `${doneN}/${list.length}`), h('button', { 'aria-label': 'Remove chapter ' + ch.name, onclick: () => removeNode(ch) }, '×')),
+        list.length ? list.map(topicRow) : h('p', { class: 'mut', style: 'margin:4px 0' }, 'No topics yet.'),
+        h('div', { class: 'trk-add' }, add, btn));
+    };
+    const newCh = h('input', { type: 'text', placeholder: 'Chapter name (for example 1 · Partnership)', 'aria-label': 'New chapter name' });
+    const addCh = h('button', { onclick: () => { const v = newCh.value.trim(); if (!v) { toast('Type a chapter name.', 'err'); return; } addChapter(v); } }, '+ Add chapter');
+    newCh.addEventListener('keydown', e => { if (e.key === 'Enter') addCh.click(); });
+    const pasteCh = h('input', { type: 'text', placeholder: 'Chapter name', 'aria-label': 'Paste chapter name' });
+    const pasteTa = h('textarea', { rows: 4, placeholder: 'One topic per line', 'aria-label': 'Topics, one per line' });
+    const doPaste = () => {
+      const name = pasteCh.value.trim(), list = parseTopicNames(pasteTa.value);
+      if (!name) { toast('Type a chapter name first.', 'err'); return; }
+      if (!list.length) { toast('Paste at least one topic.', 'err'); return; }
+      run(async () => {
+        const r = await ensureRoot();
+        const order = myNodes().filter(n => n.kind === 'group' && n.parent === r.id).length, ch = { id: 'i:' + S.subj + ':' + uid(), subject: S.subj, track: 'integ', kind: 'group', parent: r.id, name, order, createdAt: nowISO(), updatedAt: nowISO(), removedAt: null };
+        await db.put('nodes', ch);
+        for (let i = 0; i < list.length; i++) await db.put('nodes', { id: 'i:' + S.subj + ':' + uid(), subject: S.subj, track: 'integ', kind: 'file', parent: ch.id, name: list[i], order: i, createdAt: nowISO(), updatedAt: nowISO(), removedAt: null });
+      }, 'paste INTEG topics');
+    };
+    const bar = (label, p) => h('div', { class: 'trk-phasebar' }, h('span', {}, `${label} ${Math.round(p.pct)}%`), h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` })));
+    return h('section', { class: 'panel' },
+      h('div', { class: 'hrow1', style: 'margin:0 0 2px' }, h('h2', { style: 'margin:0' }, 'INTEG tracker · ' + S.subj), h('span', { class: 'mut', style: 'font-size:12px' }, `${sum.total} topic(s)`)),
+      h('p', { class: 'mut', style: 'margin:0;font-size:12.5px' }, 'Notes 20%, Theory 30%, Drills 50%. A topic is done when all three are ticked. Coverage needs no quiz score.'),
+      h('div', { class: 'integ-cards' },
+        card('Weighted mastery', Math.round(sum.mastery) + '%', sum.total ? `${sum.covered} of ${sum.total} topics done` : 'Add a topic to start'),
+        card('Notes', Math.round(sum.phases.notes.pct) + '%', `${sum.phases.notes.done} of ${sum.total}`),
+        card('Theory', Math.round(sum.phases.theory.pct) + '%', `${sum.phases.theory.done} of ${sum.total}`),
+        card('Drills', Math.round(sum.phases.drills.pct) + '%', `${sum.phases.drills.done} of ${sum.total}`)),
+      h('div', { class: 'trk-bars' }, bar('Notes', sum.phases.notes), bar('Theory', sum.phases.theory), bar('Drills', sum.phases.drills)),
+      h('div', { class: 'trk-strip' }, sum.review ? h('span', { class: 'trk-flag' }, `${sum.review} to review`) : h('span', { class: 'mut' }, 'No topic needs review.'),
+        h('span', { class: 'mut' }, `Low confidence or not touched for 14 days.`)),
+      chs.length ? chs.map(chapterBlock) : h('div', { class: 'trk-empty' }, h('b', {}, 'No topics yet.'), h('div', { class: 'mut' }, 'INTEG starts empty. Add your first chapter below, then add topics as the class moves.')),
+      h('div', { class: 'trk-add' }, newCh, addCh),
+      h('details', { class: 'more', style: 'margin-top:8px' }, h('summary', {}, 'Paste many topics at once'),
+        h('div', { class: 'trk-paste' }, pasteCh, pasteTa, h('button', { onclick: doPaste }, 'Add chapter with these topics'))));
+  };
 
   // ---- results: the Integ side of Assessment History ----
   const resultsPanel = () => {
@@ -328,10 +433,10 @@ export async function integPage(root) {
 
   const draw = () => {
     root.replaceChildren(...[
-      h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: grades, results and class schedule. Tasks, the calendar and the planner are in WORKSPACE.')),
-      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['results', 'Results'], ['classes', 'Class schedule']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
-      ['grades', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
-      S.tab === 'grades' ? gradePanel() : S.tab === 'results' ? resultsPanel() : classPanel()
+      h('header', { class: 'planner-header' }, h('h1', {}, 'INTEG'), h('p', {}, 'BSA Integrated Review: topics, grades, results and class schedule. Tasks, the calendar and the planner are in WORKSPACE.')),
+      h('div', { class: 'tabs' }, [['grades', 'Grade calculator'], ['tracker', 'Tracker'], ['results', 'Results'], ['classes', 'Class schedule']].map(([k, l]) => h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); } }, l))),
+      ['grades', 'tracker', 'results'].includes(S.tab) ? h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))) : null,
+      S.tab === 'grades' ? gradePanel() : S.tab === 'tracker' ? trackerPanel() : S.tab === 'results' ? resultsPanel() : classPanel()
     ].filter(Boolean));
   };
   try { await load(); draw(); } catch (e) { report(e, 'integ'); }

@@ -377,3 +377,13 @@ Every page applies filters and presentation only. Shared engines do the calculat
 - Do not merge Planner and Calendar.
 
 Remaining work: refactor the recommendation readers and the assessment presentation so they only read shared results; add manual availability per day; then continue with FAR/TOS.
+
+## 23. INTEG topic tracker (0.33.0)
+
+- One tree in `nodes`. A row without `track` is CPALE. An INTEG row stores `track: 'integ'` and an id that starts with `i:`. The subject root is created on the first chapter, so nothing is seeded.
+- `nodeTrack()` and `nodesFor()` live in `model.js`. `screenGroups()` defaults to CPALE, so a caller must ask for INTEG on purpose.
+- CPALE pages filter by track: Syllabus, Rate, Analytics, Planner, Study, and the assessment row picker (which follows the draft's track). `numberCodes()` skips INTEG rows.
+- Stage ticks live in `progress` as `stages: { notes, theory, drills }`. `done` is kept in sync so the shared store stays valid. `discussedOn` holds the class date and `self` holds the 1–10 confidence.
+- `integ-topics.js` owns the weights (Notes 20, Theory 30, Drills 50), the per-topic score, the subject summary and the 14-day / Low-confidence review flag. It is pure and tested in `tests/integ-topics.test.mjs`.
+- No new store and no schema bump. Backup, restore and reset work unchanged.
+- Phase 2 of the tracker (quiz log, Master Subject Dashboard, Exam & Drill Log) is recorded in `STAGE3_BACKLOG.md` as 3.10.

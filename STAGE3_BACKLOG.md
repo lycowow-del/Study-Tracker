@@ -245,6 +245,49 @@ Recorded from the user architecture review, 2026-12-10.
 - [ ] **Shared assessment infrastructure.** One store and one calculation stay the rule. INTEG Results is a presentation of shared results. Recorded, not refactored yet.
 - [ ] **Interfaces stay thin.** Every page applies filters and presentation only. Shared engines do the calculation. This is the target for later cleanup.
 
+## Phase 3.10 — INTEG per-subject tracker (user spec, 2026-12-10)
+Source: the user's three-view structure. Performance is **quizzes only**. The "wave" idea is dropped.
+
+### Rules
+- One INTEG tree lives in `nodes` with `track: 'integ'`. Rows without `track` stay CPALE.
+- One result store. A quiz score is an `assessments` row with `track: 'integ'`. No second copy.
+- Topic ticks live in `progress` on the topic row. No new store. No schema bump.
+- The INTEG syllabus starts empty. The user builds it. Nothing is seeded.
+
+### Phase 1 — Tree, checklist, coverage (scope for 0.33.0)
+- [ ] Add `track` to nodes. Old rows read as CPALE.
+- [ ] One `nodesFor(subject, track)` helper. Analytics, Planner, Syllabus and Rate filter by track, so INTEG FAR never shows under CPALE FAR.
+- [ ] In-place editor in the Tracker tab: add chapter, add topic, rename, remove, and paste many topics at once.
+- [ ] Three stage boxes on each topic: **Notes**, **Theory**, **Drills**. (User decision: one drill pass. No second, timed pass.)
+- [ ] **Discussed** box that stamps a date. The date is editable.
+- [ ] Confidence 1–10 (Low 4 or less, Medium 5–7, High 8 or more).
+- [ ] Weighted mastery: Notes 20%, Theory 30%, Drills 50%. Show the formula next to the number.
+- [ ] Coverage is separate from quiz scores. A topic can be covered with no quiz yet.
+- [ ] Spaced-review flag: Low confidence, or last reviewed more than 14 days ago.
+
+### Phase 2 — Quiz log, dashboard, trend (scope for 0.34.0)
+- [ ] Quiz table per subject: name, date, score, change vs last quiz, weakest topic.
+- [ ] A `+ Log quiz` button pre-fills the assessment form (subject, track INTEG, type Quiz) and offers only that subject's INTEG topics as score rows.
+- [ ] **Master Subject Dashboard** becomes the default INTEG tab: one row per subject with mastery, quiz average, trend and a focus alert.
+- [ ] **Exam & Drill Log** lives inside the Results tab (user decision: put the log in Results, do not add a fifth tab).
+- [ ] Primary error reason = the biggest mistake count already entered on the assessment.
+- [ ] Trend line per subject with the passing target as a dashed line.
+- [ ] Focus alert rules, in order: drills behind, weakest quiz, theory behind, notes behind, on track.
+
+### Decisions for 3.10 (user, 2026-12-10)
+- [x] The INTEG subjects are the same six codes: FAR, AFAR, RFBT, TAX, AUD, MAS.
+- [x] One drill pass only. The 50% belongs to Drills. No second, timed pass.
+- [x] The Exam & Drill Log goes inside the Results tab.
+- [x] The Master Subject Dashboard becomes the default INTEG tab.
+
+### Shipped in 0.33.0
+- [x] `track` on nodes; `nodeTrack()` and `nodesFor()` helpers; `screenGroups()` defaults to CPALE.
+- [x] CPALE Syllabus, Rate, Analytics, Planner, Study and the assessment row picker ignore INTEG rows.
+- [x] Tracker tab with in-place chapter and topic editing, rename, remove and paste.
+- [x] Notes, Theory, Drills boxes; discussed date; 1–10 confidence; per-topic weighted score.
+- [x] Weighted mastery, per-phase coverage bars, review flag (Low confidence or 14+ days).
+- [x] Unit tests in `tests/integ-topics.test.mjs`; smoke checks in `_smoke/check-s6.mjs`.
+
 ## Phase 3.9 — Shared data server (last; user decision 2026-12-10)
 Goal: the laptop and the phone share the same data and changes. Do this **last**, after the app features and the Testbank.
 
@@ -281,8 +324,10 @@ Order follows the audit: fix the current pages first, then add the Integ views, 
 | **0.30.1** | Fix the stale Calendar block guide. Close the old backlog items that are already done. | Small truth fix before new work. |
 | **0.31.0** (done) | One calendar (month / 2-week), add task and event, one planner with two scopes, one task surface, emoji mood, collapsed journal. | User notes, 2026-12-10. |
 | **0.32.0** (done) | Manual edit of the suggested and saved plan; one allocation rule; assessment-row index. | The floor and the warning now use one calculation. |
-| **0.33.0** | Your FAR notes tree + official TOS weight mapping. | FAR is final. Planning must use the official weights without changing your refs. |
-| **0.34.0** | Manual availability per day for CPALE and INTEG. | The plan can be edited, but the day's available hours are still a weekly default. |
+| **0.33.0** | INTEG tracker, phase 1: `track` on nodes, in-place topic editor, Notes/Theory/Drill 1/Drill 2 ticks, discussed date, weighted mastery, coverage, review flag. | The university comes first. The tree must exist before quiz scores can attach to topics. |
+| **0.34.0** | INTEG tracker, phase 2: quiz table, Master Subject Dashboard, Exam & Drill Log, trend line, focus alerts. | Uses the tree from 0.33.0 and the results that are already logged. |
+| **0.35.0** | Manual availability per day for CPALE and INTEG. | The plan can be edited, but the day's available hours are still a weekly default. |
+| **0.36.0** | Your FAR notes tree + official TOS weight mapping. | Blocked: the workbook is not in the workspace yet. |
 | **3.7** | Testbank, after the Gemini key is saved. | Needs an API key. |
 | **3.9** | Shared data server and device sync. | Last. Do it after the app is stable. |
 

@@ -1,6 +1,6 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { localISO, SUBJECTS, kidsOf, validateRow, rowStats, overall, validateAssessment, signature, attemptInfo, normTool, toolsFor } from './model.js';
+import { localISO, SUBJECTS, kidsOf, validateRow, rowStats, overall, validateAssessment, signature, attemptInfo, normTool, toolsFor, nodeTrack } from './model.js';
 import { trackOf, trackLabel, normTrack, byTrack } from './track.js';
 import { getSubj, setSubj } from './views.js';
 const today = () => localISO();
@@ -17,7 +17,10 @@ export async function assessments(root) {
     types = await db.assessTypes(); cats = await db.errCats();
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
-  const groupsOf = () => { const kids = kidsOf(nodes.filter(n => n.subject === S.subj)), out = []; for (const t of kids.get('root:' + S.subj) || []) for (const g of kids.get(t.id) || []) if (g.kind === 'group') out.push({ id: g.id, label: `${t.name} › ${g.name}` }); return out; };
+  // The row picker follows the draft's track: CPALE topics for a CPALE result, INTEG topics for an INTEG one.
+  const groupsOf = () => { const track = S.draft && S.draft.track === 'integ' ? 'integ' : 'cpale';
+    const kids = kidsOf(nodes.filter(n => n.subject === S.subj && nodeTrack(n) === track)), out = [];
+    for (const t of kids.get('root:' + S.subj) || []) for (const g of kids.get(t.id) || []) if (g.kind === 'group') out.push({ id: g.id, label: `${t.name} › ${g.name}` }); return out; };
   const gname = id => { const n = nodes.find(x => x.id === id); return n ? n.name : '(removed subtopic)'; };
   const tname = id => (types.find(t => t.id === id) || { name: '(removed type)' }).name;
   const blank = () => ({ id: null, subject: S.subj, track: param('track') === 'integ' ? 'integ' : 'cpale', name: '', typeId: (toolsFor(types, S.subj)[0] || {}).id || '', date: today(), time: '', minutes: '', difficulty: '', attemptKind: 'first', attemptNo: 1, expected: '', notes: '', correctiveAction: '', errorCounts: {}, rows: [], scheduled: false });

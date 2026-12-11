@@ -2,7 +2,7 @@ import { h, toast, report, hint } from './ui.js';
 import { classifyLink, copyText } from './links.js';
 import { nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from './syllabus-edit.js';
 import * as db from './db.js';
-import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO, applyBlockCodes, selfRollup } from './model.js';
+import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO, applyBlockCodes, selfRollup, nodeTrack } from './model.js';
 import { activeBlock, daysTo, validateBlocks, tosLabel } from './sprint2.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
 import { pwaPanel } from './pwa.js';
@@ -92,7 +92,8 @@ export async function syllabus(root) {
   const S = { subj: curSubj, filter: 'all', flag: '', reserved: !!wantFocus, open: new Set(), edit: '', add: null, hl: wantFocus };
   let nodes, rec, subs, flags, blocks;
   const load = async () => {
-    nodes = await db.all('nodes'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
+    // This page is the CPALE syllabus. INTEG topics live in the same store but stay on their own tab.
+    nodes = (await db.all('nodes')).filter(n => nodeTrack(n) === 'cpale'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
     blocks = await db.blocksCfg();
     rec = Object.fromEntries((await db.all('progress')).map(r => [r.id, r]));
   };
@@ -132,7 +133,7 @@ export async function syllabus(root) {
       parsed = parseSheet(ta.value);
       const nodes = S.nodes || []; // not loaded here; re-fetch
       db.all('nodes').then(all => {
-        const cur = all.filter(n => n.subject === subjSel.value && !n.removedAt);
+        const cur = all.filter(n => n.subject === subjSel.value && nodeTrack(n) === 'cpale' && !n.removedAt);
         const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
         const leafFiles = files.filter(f => !files.some(x => x.parent === f.id));
         const byG = new Map(groups.map(g => [g.code, g]));
@@ -161,10 +162,10 @@ export async function syllabus(root) {
       const subject = subjSel.value;
       if (!confirm(`Apply this import to ${subject}? Removed items are hidden, not deleted, and ticks are kept on matched codes.`)) return;
       const all = await db.all('nodes');
-      const topic = all.find(n => n.kind === 'topic' && n.subject === subject) || { id: `t:${subject}:tos`, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null };
+      const topic = all.find(n => n.kind === 'topic' && n.subject === subject && nodeTrack(n) === 'cpale') || { id: `t:${subject}:tos`, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null };
       const now = new Date().toISOString();
       await db.put('nodes', { ...topic, updatedAt: now });
-      const cur = all.filter(n => n.subject === subject && !n.removedAt);
+      const cur = all.filter(n => n.subject === subject && nodeTrack(n) === 'cpale' && !n.removedAt);
       const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
       const byG = new Map(groups.map(g => [g.code, g]));
       const findG = code => byG.get(code) || groups.find(g => g.ref === code);

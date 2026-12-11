@@ -1,11 +1,11 @@
 // Service worker: keeps the app shell available offline. Bump VERSION on every release so browsers install the update.
 // It never touches IndexedDB, so your study data is unaffected by updates or by clearing this cache.
-const VERSION = '0.32.0';
+const VERSION = '0.33.0';
 const CACHE = 'cpale-tracker-' + VERSION;
 // Every entry must exist in the repo: cache.addAll rejects the whole install if one URL 404s, which silently kills offline mode and update delivery.
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './css/app.css', './css/integ.css', './css/tasks.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './data/syllabi.json',
-  './js/analytics-view.js', './js/analytics.js', './js/assessments.js', './js/backup.js', './js/calendar.js', './js/dashboard.js', './js/data.js', './js/db.js', './js/integ-view.js', './js/integ-plan.js', './js/ics.js', './js/integ.js', './js/links.js', './js/main.js', './js/model.js', './js/office-links.js',
+  './js/analytics-view.js', './js/analytics.js', './js/assessments.js', './js/backup.js', './js/calendar.js', './js/dashboard.js', './js/data.js', './js/db.js',   './js/integ-view.js', './js/integ-plan.js', './js/integ-topics.js', './js/ics.js', './js/integ.js', './js/links.js', './js/main.js', './js/model.js', './js/office-links.js',
   './js/planner-view.js', './js/planner.js', './js/study-view.js', './js/pwa.js', './js/reco.js', './js/screening.js', './js/sprint2.js', './js/syllabus-edit.js', './js/tasks-view.js', './js/tasks.js', './js/tools.js', './js/track.js', './js/ui.js', './js/version.js', './js/views.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))));

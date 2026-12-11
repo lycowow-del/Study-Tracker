@@ -100,9 +100,12 @@ export function daysLeft(date, now = new Date()) {
 
 // ---- Package 3: screening ----
 export const DEFAULT_SCREEN = { weakBelow: 85, strongFrom: 92, minQ: 10 };
+// One tree holds CPALE and INTEG topics. A row without a track is CPALE, so old data stays valid.
+export const nodeTrack = n => (n && n.track === 'integ' ? 'integ' : 'cpale');
+export const nodesFor = (nodes, subject, track = 'cpale') => nodes.filter(n => n.subject === subject && nodeTrack(n) === track);
 // Subtopic groups that hold at least one counted file (Core/Visitor/Gap), in syllabus order.
-export function screenGroups(nodes, subject) {
-  const kids = kidsOf(nodes.filter(n => n.subject === subject)), out = [];
+export function screenGroups(nodes, subject, track = 'cpale') {
+  const kids = kidsOf(nodes.filter(n => n.subject === subject && nodeTrack(n) === track)), out = [];
   for (const t of kids.get('root:' + subject) || []) for (const g of kids.get(t.id) || []) {
     if (g.kind !== 'group') continue;
     const files = filesUnder(g.id, kids).filter(f => COUNTED.has(f.status));
