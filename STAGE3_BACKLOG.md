@@ -21,49 +21,49 @@ Status legend: `[x]` done, `[ ]` pending, `[~]` in progress.
 ## Phase 3.1 — Analytics engine audit and bug fix (document A–E)
 Reference: "Study Tracker – Analytics Engine Audit and Bug Fix".
 
-- [ ] **A. Mastery evidence uses first attempts only.**
+- [x] **A. Mastery evidence uses first attempts only.**
   - First attempts count toward `masteryQ` (20 questions) and `masteryA` (2 assessments).
   - Repeat attempts never add to the question or assessment thresholds.
   - Repeat attempts still add to the weighted score with the repeat discount.
   - One 10-question attempt, repeated, must stay "Too little evidence": 10 questions, 1 assessment.
-- [ ] **B. Keep decimal precision in self-rating rollups.**
+- [x] **B. Keep decimal precision in self-rating rollups.**
   - Do not round the chapter average to a whole number.
   - Keep the arithmetic average through analytics; round only for display.
   - 8,9,10 → 9.0. 8,9,9 → 8.67.
-- [ ] **C. Difficulty filter keeps self-rating evidence.**
-  - Easy / Moderate / Hard keep the matching assessment rows and applicable self-ratings.
+- [x] **C. Difficulty filter keeps self-rating evidence.**
+  - Easy / Medium / Hard keep matching assessment rows and applicable self-ratings.
   - Never include assessments from other difficulty levels.
   - Self-rating still fills uncovered subtopics, as the UI already says.
-- [ ] **D. Strict calendar-date validation.**
+- [x] **D. Strict calendar-date validation.**
   - Reject impossible dates (2026-99-99, 2026-02-30, 2026-13-01).
   - Accept leap-year 29 February; reject it in other years.
   - Invalid dates must not create NaN scores or false Weak labels.
   - Cover imported and restored records.
-- [ ] **E. Local-time study windows.**
+- [x] **E. Local-time study windows.**
   - Use local calendar dates for today, the 7-day window, and the 30-day window.
   - Remove UTC `toISOString()` drift. Test in UTC+8.
 - [ ] **Regression tests** for A–E (minimum cases listed in the document).
 - [ ] Preserve all other analytics behaviour: weights, decay, half-life, thresholds, accuracy, unanswered handling, recent performance, velocity, consistency, retention, calibration, error share, aggregation, dashboard.
 
-## Phase 3.2 — Analytics drill-down (our pending Sprint 8 item)
-- [ ] In "Every subtopic", let a subtopic row expand to show its leaf rows.
-- [ ] Each leaf shows its own self-rating, notes ticks, and a small status chip.
-- [ ] Subtopic score stays the rollup of its leaves.
-- [ ] Optional: flag a weak leaf even when the subtopic average looks fine, and list it in "Start with".
+## Phase 3.2 — Analytics drill-down (shipped in 0.38.0)
+- [x] In "Every subtopic", let a subtopic row expand to show its leaf rows.
+- [x] Each leaf shows its own self-rating, notes ticks, and a small status chip.
+- [x] Subtopic score stays the rollup of its leaves.
+- [x] Flag weak leaves by the configured Weak cutoff, even when the subtopic average looks fine, and list them in "Start with".
 
 ## Phase 3.3 — Calendar tab audit and improvement
-- [ ] Audit what the Calendar page does now: study blocks (three real-life phases since 0.25.0), days in the running block, missed work, exam countdown.
-- [ ] Explain the real-life blocks (2nd Sem & Early Access, Early Access + F2F Overlap, F2F Review) in the UI and how they drive the Planner.
-- [ ] Improve usability and design; apply the Figma direction.
-- [ ] Keep the Planner link (missed items, block dates).
+- [x] Audited the Calendar: study phases, current/next phase dates, missed work and exam countdown are shown.
+- [x] Explain study phases and their relationship to the Planner; phase dates label the season while availability, classes and split settings determine hours.
+- [x] Clarify the Calendar layout, add phase and Planner links, and label the master-calendar track filters explicitly.
+- [x] Keep Planner links on missed items and study-phase panel.
 
-## Phase 3.4 — Local link integration (office-links.js)
-- [ ] Add `office-links.js` with `toDesktopFileUri` and `isDesktopProtocolLink`.
-- [ ] Strip surrounding quotes from Windows "Copy as path".
-- [ ] Map .doc/.docx → `ms-word:`, .xls/.xlsx/.csv → `ms-excel:`, .ppt/.pptx → `ms-powerpoint:`, .pdf → `microsoft-edge:`.
-- [ ] Use these helpers in `links.js` so local paths are accepted and open the desktop app.
-- [ ] Anchor tags for desktop protocol links must not use `target="_blank"`.
-- [ ] Add `office-links.js` to `sw.js` `ASSETS`; bump versions.
+## Phase 3.4 — Local link integration (office-links.js; complete in supplied build)
+- [x] Add `office-links.js` with `toDesktopFileUri` and `isDesktopProtocolLink`.
+- [x] Strip surrounding quotes from Windows "Copy as path".
+- [x] Map .doc/.docx → `ms-word:`, .xls/.xlsx/.csv → `ms-excel:`, .ppt/.pptx → `ms-powerpoint:`, .pdf → `microsoft-edge:`.
+- [x] Use these helpers in `links.js` so local paths are accepted and open the desktop app.
+- [x] Anchor tags for desktop protocol links do not use `target="_blank"`.
+- [x] `office-links.js` is in the service worker asset list; app/service worker versions are synced.
 
 ## Phase 3.5 — Second component: BSA Integ tracker
 Interview answers (locked): same-app tab and database; one shared weekly hour budget (free hours = availability − classes); one calendar with filters; one shared 1–10 topic rating; classes are fixed busy time; 7-day and 2-week planner; classes repeat weekly for the term.
@@ -123,7 +123,7 @@ Interview answers (locked): same-app tab and database; one shared weekly hour bu
 - [x] CPALE exam date editable in Settings.
 - [x] Daily hour budgets: CPALE floor, INTEG budget, per-week override, over-budget warning with trim action.
 - [x] Quick-launch ▶ Focus from tasks and calendar entries.
-- [ ] Cross-crediting of INTEG study sessions into CPALE analytics (already yes for assessments; sessions still to verify).
+- [x] INTEG study sessions appear in the shared Analytics study-time totals alongside CPALE sessions. Sessions add study time only; they do not count as assessment score evidence.
 
 User, 2026-12-09: the design is getting confusing, so review the CPALE side and the Integ side before the third window.
 - [ ] Walk through every CPALE page and write down what it is for, in one line each.
@@ -184,21 +184,21 @@ Locked hour rule (user, 2026-12-09): weekly hours = **classes + Integ allocation
 - [x] Shows what subject to study, on which day, for how long. Rounds to whole 5-minute steps.
 - [x] A week view and a 2-week view, the same horizon as the CPALE planner.
 - [x] CPALE planner keeps its own plan. Saved CPALE minutes are subtracted, and the CPALE floor stays free, so the two plans do not claim the same hour twice.
-- [ ] Manual per-day hours for each side (Auto is done; Manual is still open).
+- [x] Manual per-day hours for CPALE and INTEG, with Auto and Manual split modes (0.37.0).
 
 #### CPALE minimum (user decision, 2026-12-09)
 CPALE keeps a floor, so the boards are never pushed to zero when Integ work expands.
-- [ ] A **minimum CPALE time** setting: hours per day and hours per week. Both editable.
-- [ ] A sensible default on first run (suggest 1 h/day, 5 h/week), clearly marked as editable.
-- [ ] Two modes: **Auto** (the app splits free hours: CPALE floor first, then Integ takes the rest up to its share) and **Manual** (you type the hours for each side yourself).
-- [ ] Show the split before saving: available − classes = free; then CPALE minimum, Integ allocation, leftover/unallocated.
-- [ ] If the minimum plus the Integ allocation is more than the free hours, warn and ask which side to cut. Never silently break the floor.
-- [ ] The floor is a target, not a lock: classes and real life can push it, and the week view then shows the shortfall honestly.
+- [x] Editable CPALE minimum time per day and per week (0.37.0).
+- [x] Editable defaults: 1 h/day and 5 h/week (0.37.0).
+- [x] Auto and Manual modes; Auto protects the CPALE minimum, while Manual uses the hours entered for each track (0.37.0).
+- [x] Planner shows free hours after classes, CPALE and INTEG targets, and weekly shortfalls (0.37.0).
+- [x] Over-budget warning offers explicit trim choices in Manual mode; Auto trims INTEG to protect CPALE (0.37.0).
+- [x] The weekly view reports CPALE minimum shortfalls when availability and classes make the target unreachable.
 
 ### 3.8.4 Shared calendar rule after 3.8
-- [ ] CPALE Calendar shows CPALE items by default, with an Integ switch.
-- [ ] Integ Calendar shows Integ items by default, with a CPALE switch.
-- [ ] Master Calendar (3.6) shows everything.
+- [x] Resolved by the one-master-calendar decision (3.8.6): All is the default, with explicit CPALE-only and INTEG-only filters.
+- [x] Resolved by the one-master-calendar decision (3.8.6): the separate INTEG calendar was removed; use the track filters.
+- [x] The Workspace Calendar is the single master calendar and can show both tracks.
 
 ## Phase 3.8.5 — Your notes numbering and the official TOS weights (user decision, 2026-12-10)
 User decision: the FAR tree in `LECPA_TOS_Topics_and_Items-v2_my.xlsx` is **final**. It follows the lecture notes and the subtopic level used in INTEG and the review centers. It will not match the BOA TOS arrangement.
@@ -229,7 +229,7 @@ See `STAGE3_AUDIT.md` section 20 for the recorded notes and section 21 for what 
 - [x] **One planner.** The INTEG Planner and Week tabs are gone. The Workspace Planner has a CPALE scope and an INTEG scope, with the existing hour logic.
 - [x] **Personal filter is filled.** Custom personal events can be added from the Calendar and from Personal. They show under the Personal filter.
 - [x] **`.ics` export** includes personal events.
-- [x] **Planner is editable.** The suggested plan and the saved plan can be edited by hand: minutes, subject (INTEG), and remove a row. Manual availability per day is still open.
+- [x] **Planner is editable.** Suggested and saved items can be edited by hand. Manual per-day CPALE and INTEG hours are also available (0.37.0).
 - [ ] **Fix the other duplicates:** Calendar recovery vs Tasks overdue, Settings goals vs planner availability, Rate vs Syllabus rating, assessment types vs grade components.
 
 ## Phase 3.8.7 — One allocation rule and manual plan edits — shipped in 0.32.0
@@ -265,14 +265,14 @@ Source: the user's three-view structure. Performance is **quizzes only**. The "w
 - [ ] Coverage is separate from quiz scores. A topic can be covered with no quiz yet.
 - [ ] Spaced-review flag: Low confidence, or last reviewed more than 14 days ago.
 
-### Phase 2 — Quiz log, dashboard, trend (scope for 0.34.0)
-- [ ] Quiz table per subject: name, date, score, change vs last quiz, weakest topic.
-- [ ] A `+ Log quiz` button pre-fills the assessment form (subject, track INTEG, type Quiz) and offers only that subject's INTEG topics as score rows.
-- [ ] **Master Subject Dashboard** becomes the default INTEG tab: one row per subject with mastery, quiz average, trend and a focus alert.
-- [ ] **Exam & Drill Log** lives inside the Results tab (user decision: put the log in Results, do not add a fifth tab).
-- [ ] Primary error reason = the biggest mistake count already entered on the assessment.
-- [ ] Trend line per subject with the passing target as a dashed line.
-- [ ] Focus alert rules, in order: drills behind, weakest quiz, theory behind, notes behind, on track.
+### Phase 2 — Quiz log, dashboard, trend (shipped in 0.36.0)
+- [x] Quiz table per subject: name, date, score, change vs last quiz, weakest topic.
+- [x] A `+ Log quiz` button pre-fills the assessment form (subject, track INTEG, type Quiz) and offers only that subject's INTEG topics as score rows.
+- [x] **Master Subject Dashboard** is the default INTEG tab: one row per subject with mastery, quiz average, trend and a focus alert.
+- [x] **Exam & Drill Log** lives inside the Results tab (user decision: put the log in Results, do not add a fifth tab).
+- [x] Primary error reason is the largest mistake count already entered on the assessment.
+- [x] Trend line per subject with a 75% passing target as a dashed line.
+- [x] Focus alert order: drills behind, weakest quiz, theory behind, notes behind, on track. Editable phase coverage alerts when a phase trails average phase coverage by more than 15 points.
 
 ### Decisions for 3.10 (user, 2026-12-10)
 - [x] The INTEG subjects are the same six codes: FAR, AFAR, RFBT, TAX, AUD, MAS.
@@ -327,7 +327,9 @@ Order follows the audit: fix the current pages first, then add the Integ views, 
 | **0.33.0** | INTEG tracker, phase 1: `track` on nodes, in-place topic editor, Notes/Theory/Drill 1/Drill 2 ticks, discussed date, weighted mastery, coverage, review flag. | The university comes first. The tree must exist before quiz scores can attach to topics. |
 | **0.34.0** | INTEG tracker, phase 2: quiz table, Master Subject Dashboard, Exam & Drill Log, trend line, focus alerts. | Uses the tree from 0.33.0 and the results that are already logged. |
 | **0.35.0** | Manual availability per day for CPALE and INTEG. | The plan can be edited, but the day's available hours are still a weekly default. |
-| **0.36.0** | Your FAR notes tree + official TOS weight mapping. | Blocked: the workbook is not in the workspace yet. |
+| **0.36.0** | INTEG dashboard, quiz and exam logs. | Subject-level visibility and tracking. |
+| **0.37.0** | Strict date handling, CPALE minimums, daily Auto/Manual split, and Calendar phase/filter clarity. | Close 3.1 D/E, 3.8.3 planner controls and the 3.3/3.8.4 Calendar review. |
+| **0.38.0** | Analytics leaf drill-down, leaf status and notes ticks, with weak leaves in Start with. | Make the chapter rollup explain which underlying subtopics need attention. |
 | **3.7** | Testbank, after the Gemini key is saved. | Needs an API key. |
 | **3.9** | Shared data server and device sync. | Last. Do it after the app is stable. |
 

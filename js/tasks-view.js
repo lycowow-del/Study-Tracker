@@ -2,6 +2,7 @@ import { h, toast, report } from './ui.js';
 import * as db from './db.js';
 import { SUBJECTS, localISO } from './model.js';
 import { KIND_NAMES, KINDS, VIEWS, normTask, filterTasks, counts, isOverdue } from './tasks.js';
+import { isDate } from './sprint2.js';
 
 const uid = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const dateLabel = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -15,6 +16,7 @@ export async function tasksPage(root) {
   const add = () => {
     const title = form.title.trim();
     if (!title) { toast('Give the task a title.', 'err'); return; }
+    if (form.due && !isDate(form.due)) { toast('Enter a real due date.', 'err'); return; }
     run(() => db.put('tasks', normTask({ ...form, title, id: uid(), createdAt: new Date().toISOString() })), 'add task');
     form = { ...form, title: '', minutes: '' };
   };

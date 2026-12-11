@@ -6,6 +6,7 @@ import { activeBlock, daysTo } from './sprint2.js';
 import { normTask, classEntries, KIND_NAMES, isOverdue, KINDS } from './tasks.js';
 import { trackOf } from './track.js';
 import { buildIcs } from './ics.js';
+import { isDate } from './sprint2.js';
 
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const mins = value => value ? value >= 60 ? `${Math.floor(value / 60)}h ${value % 60 ? value % 60 + 'm' : ''}` : `${value}m` : '—';
@@ -19,14 +20,15 @@ export async function calendarPage(root) {
   let taskForm = { title: '', kind: 'cpale', subject: '', due: localISO(), minutes: '' };
   let eventForm = { title: '', date: localISO(), time: '', notes: '' };
   const load = async () => {
+    const examRec = (await db.get('settings', 'exam')) || {};
     d = {
       blocks: await db.blocksCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'),
       tasks: (await db.all('tasks')).map(t => normTask(t)), classes: await db.all('classes'),
       term: (await db.get('settings', 'integTerm')) || { start: '', end: '' },
-      exam: ((await db.get('settings', 'exam')) || {}).date || '',
+      exam: isDate(String(examRec.date || '')) ? examRec.date : '',
       assess: (await db.all('assessments')).filter(a => !a.removedAt), aRows: await db.all('assessmentRows'), types: await db.assessTypes(),
       integPlan: ((await db.get('settings', 'integPlan')) || {}).items || [],
-      events: ((await db.get('settings', 'personalEvents')) || {}).items || []
+      events: (((await db.get('settings', 'personalEvents')) || {}).items || []).filter(e => e && isDate(String(e.date || '')))
     };
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
@@ -67,12 +69,14 @@ export async function calendarPage(root) {
     const addTask = () => {
       const title = taskForm.title.trim();
       if (!title) { toast('Give the task a title.', 'err'); return; }
+      if (taskForm.due && !isDate(taskForm.due)) { toast('Enter a real task due date.', 'err'); return; }
       const t = normTask({ ...taskForm, title, id: uid('t'), createdAt: new Date().toISOString() });
       run(async () => { await db.put('tasks', t); taskForm = { ...taskForm, title: '', minutes: '' }; toast('Task added'); }, 'add calendar task');
     };
     const addEvent = () => {
       const title = eventForm.title.trim();
       if (!title) { toast('Give the event a title.', 'err'); return; }
+      if (!isDate(eventForm.date)) { toast('Enter a real event date.', 'err'); return; }
       const e = { id: uid('e'), title, date: eventForm.date, time: eventForm.time, notes: eventForm.notes.trim(), createdAt: new Date().toISOString() };
       run(async () => { await db.put('settings', { key: 'personalEvents', items: [...d.events, e] }); eventForm = { ...eventForm, title: '', notes: '' }; toast('Personal event added'); }, 'add personal event');
     };
@@ -174,6 +178,9 @@ export async function calendarPage(root) {
         : h('p', { class: 'calendar-clear' }, 'You are all caught up.'));
 
     const examDays = d.exam ? daysTo(d.exam, today) : null;
+    const blockStatus = current?.state === 'current' ? 'Current study phase' : current?.state === 'upcoming' ? 'Next study phase' : current ? 'Most recent study phase' : 'Study phases';
+    const blockDates = current ? [current.from ? dateLabel(current.from) : 'Start date open', current.to ? dateLabel(current.to) : 'End date open'].join(' – ') : 'Set phase dates in Settings to show the current phase here.';
+    const blockTiming = current?.state === 'current' && current.to ? (daysTo(current.to, today) === 0 ? 'Ends today' : `${daysTo(current.to, today)} day(s) left`) : current?.state === 'upcoming' && current.from ? `Starts in ${daysTo(current.from, today)} day(s)` : '';
     const exportIcs = () => {
       const text = buildIcs({ tasks: d.tasks, assessments: d.assess, aRows: d.aRows, classes: d.classes, term: d.term, exam: d.exam, plan: d.plan, integPlan: d.integPlan, events: d.events, from: today, to: addDays(today, 120) });
       const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
@@ -198,14 +205,20 @@ export async function calendarPage(root) {
         h('div', { class: 'calendar-countdown' }, h('strong', {}, d.exam ? examDays < 0 ? 'Passed' : String(examDays) : '—'), h('span', {}, d.exam ? 'days to CPALE' : 'exam date not set'),
           h('a', { href: '#/settings' }, d.exam ? dateLabel(d.exam) : 'Set in Settings'))),
       addPanel,
+      h('section', { class: 'panel calendar-block' },
+        h('div', { class: 'calendar-section-head' }, h('div', {}, h('h2', {}, blockStatus), h('p', { class: 'mut' }, current ? current.name : 'No phase dates are active.')),
+          current ? h('span', { class: 'calendar-count' }, blockTiming || 'Dates open') : null),
+        h('div', { class: 'calendar-block-dates' }, blockDates),
+        h('p', { class: 'mut' }, 'These phases label your academic season on the calendar. Planner hours still come from your availability, class schedule, CPALE minimum and INTEG split; changing a phase date does not silently change those budgets.'),
+        h('div', { class: 'tool' }, h('a', { class: 'btnlink', href: '#/planner' }, 'Open Planner'), h('a', { class: 'btnlink', href: '#/settings' }, 'Edit study phase dates'))),
       h('section', { class: 'panel calendar-schedule' },
-        h('div', { class: 'calendar-section-head' }, h('div', {}, h('h2', {}, 'Schedule'), h('p', { class: 'mut' }, 'Month or 2-week focus. Add work here; it is the same task store as Tasks.')),
+        h('div', { class: 'calendar-section-head' }, h('div', {}, h('h2', {}, 'Schedule'), h('p', { class: 'mut' }, 'One master calendar. All shows both tracks; CPALE only and INTEG only filter by track. Classes, assessments and personal items have their own filters.')),
           h('a', { class: 'btnlink', href: '#/planner' }, 'Open planner')),
         h('div', { class: 'tool calendar-filters' },
           h('button', { class: view === 'month' ? 'on' : '', onclick: () => { view = 'month'; draw(); } }, 'Month'),
           h('button', { class: view === 'focus' ? 'on' : '', onclick: () => { view = 'focus'; draw(); } }, '2 weeks'),
           h('span', { style: 'flex:1' }), ...nav),
-        h('div', { class: 'tool calendar-filters' }, FILTERS.map(([k, l]) => h('button', { class: filter === k ? 'on' : '', onclick: () => { filter = k; draw(); } }, l))),
+        h('div', { class: 'tool calendar-filters' }, FILTERS.map(([k, l]) => h('button', { class: filter === k ? 'on' : '', onclick: () => { filter = k; draw(); } }, k === 'cpale' || k === 'integ' ? l + ' only' : l))),
         ...body),
       h('div', { class: 'tool' }, h('button', { onclick: exportIcs }, 'Google Calendar (.ics)'), h('span', { class: 'mut' }, 'One-way copy. Import the file into Google Calendar; export again after changes.'), h('span', { style: 'flex:1' }), h('a', { class: 'btnlink', href: '#/tasks' }, 'All tasks')),
       recovery);

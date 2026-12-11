@@ -1,6 +1,6 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
-import { DEFAULT_PLAN } from './planner.js';
+import { DEFAULT_PLAN, normPlanCfg } from './planner.js';
 import { syllabusNodes, applyBlockCodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
 const NAME = 'cpale-tracker', VERSION = 8;
@@ -50,7 +50,7 @@ export const putMany = (n, arr) => new Promise((res, rej) => {
   arr.forEach(v => s.put(v)); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error);
 });
 export const analyticsCfg = async () => ({ ...DEFAULT_ANALYTICS, ...((await get('settings', 'analytics')) || {}) });
-export const planCfg = async () => ({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
+export const planCfg = async () => normPlanCfg({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
 export const screenCfg = async () => ({ ...DEFAULT_SCREEN, ...((await get('settings', 'screening')) || {}) });
 export const blocksCfg = async () => normBlocks(((await get('settings', 'blocks')) || {}).value);
 export const goalsCfg = async () => ((await get('settings', 'goals')) || {}).value || {};

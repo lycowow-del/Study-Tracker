@@ -4,6 +4,7 @@ import { SUBJECTS, screenGroups, localISO } from './model.js';
 import { STUDY_ACTIVITIES } from './planner.js';
 import { getSubj, setSubj } from './views.js';
 import { byTrack, trackOf, trackLabel, normTrack } from './track.js';
+import { isDate } from './sprint2.js';
 
 const param = key => { const m = location.hash.match(new RegExp('[?&]' + key + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
 const duration = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
@@ -39,6 +40,7 @@ export async function studyPage(root) {
   }, 'stop timer');
   const start = () => run(() => db.put('settings', { key: 'timer', startedAt: new Date().toISOString(), subject: form.subject, track: form.track, activity: form.activity, gid: form.gid, note: form.note.trim() }), 'start timer');
   const add = () => {
+    if (!isDate(form.date)) { toast('Enter a real calendar date.', 'err'); return; }
     const minutes = Number(form.minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) { toast('Minutes must be a whole number from 1 to 1440.', 'err'); return; }
     run(() => db.put('sessions', { id: uid(), date: form.date, subject: form.subject, track: form.track, minutes, activity: form.activity, gid: form.gid, note: form.note.trim(), createdAt: new Date().toISOString(), removedAt: null }), 'log session');

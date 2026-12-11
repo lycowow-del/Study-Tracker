@@ -3,9 +3,10 @@ import * as db from './db.js';
 import { SUBJECTS, screenGroups, localISO, overall } from './model.js';
 import { buildEvidence, analyze } from './analytics.js';
 import { recommend } from './reco.js';
-import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays, mondayOf, integBudgetFor, freeHours, allocateDay } from './planner.js';
+import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays, mondayOf, weekdayOf, integBudgetFor, freeHours, allocateDay, allocateDays } from './planner.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 import { trackOf, typeAverage } from './track.js';
+import { activeBlock } from './sprint2.js';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 60).toFixed(1) + ' h';
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
 
@@ -16,7 +17,7 @@ export async function plannerPage(root) {
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), prog: await db.all('progress'),
       types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'),
-      classes: await db.all('classes'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' } };
+      classes: await db.all('classes'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' }, blocks: await db.blocksCfg() };
     const savedIp = (await db.get('settings', 'integPlan')) || {};
     d.ip = { items: Array.isArray(savedIp.items) ? savedIp.items : [], mode: savedIp.mode === 'weakest' ? 'weakest' : 'order', order: Array.isArray(savedIp.order) && savedIp.order.length ? savedIp.order : [...SUBJECTS] };
   };
@@ -44,6 +45,13 @@ export async function plannerPage(root) {
       return h('span', { class: 'numwrap' }, i, unit ? h('span', { class: 'unit' }, unit) : null);
     };
     const order = [1, 2, 3, 4, 5, 6, 0];
+    const splitMode = h('div', { class: 'tool' },
+      h('button', { class: cfg.splitMode === 'auto' ? 'on' : '', onclick: () => save({ splitMode: 'auto' }) }, 'Auto split'),
+      h('button', { class: cfg.splitMode === 'manual' ? 'on' : '', onclick: () => save({ splitMode: 'manual' }) }, 'Manual split'));
+    const manualSplit = h('table', { class: 'daygrid manual-split' },
+      h('tr', {}, h('th', {}, 'Track'), ...order.map(g => h('th', {}, DOW[g]))),
+      h('tr', {}, h('td', {}, 'CPALE'), ...order.map(g => h('td', {}, num(cfg.cpaleManual[g], 0, 16, false, v => { const a = [...cfg.cpaleManual]; a[g] = v; save({ cpaleManual: a }); }, DOW[g] + ' manual CPALE hours', 'h')))),
+      h('tr', {}, h('td', {}, 'INTEG'), ...order.map(g => h('td', {}, num(cfg.integManual[g], 0, 16, false, v => { const a = [...cfg.integManual]; a[g] = v; save({ integManual: a }); }, DOW[g] + ' manual INTEG hours', 'h')))));
     return P('Plan settings',
       h('div', { class: 'field', style: 'margin-bottom:6px' }, h('span', {}, 'Hours available on each day')),
       h('table', { class: 'daygrid' },
@@ -56,13 +64,18 @@ export async function plannerPage(root) {
       h('div', { class: 'mut', style: 'margin-top:12px' }, 'Defaults are placeholders: weekdays 3 h, Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'),
       h('div', { class: 'mut', style: 'margin-top:6px' }, 'Classes from INTEG reduce these hours. The plan uses only the free hours after classes, inside the class term.'),
       h('div', { class: 'fieldgrid', style: 'margin-top:16px' },
-        h('label', { class: 'field' }, h('span', {}, 'CPALE daily floor (h)'), num(cfg.cpaleFloor ?? 1.5, 0, 16, false, v => save({ cpaleFloor: v }), 'CPALE floor', 'h')),
-        h('label', { class: 'field' }, h('span', {}, 'INTEG daily budget (h)'), num(cfg.integBudget ?? 2, 0, 16, false, v => save({ integBudget: v }), 'INTEG budget', 'h'))),
-      h('div', { class: 'mut', style: 'margin-top:6px' }, 'INTEG is filled first; CPALE keeps at least the floor. Leftover hours go to CPALE.'),
-      h('div', { class: 'field', style: 'margin-top:12px' }, h('span', {}, `INTEG daily budget for this week (from ${mondayOf(today())})`),
-        num(integBudgetFor(cfg, today()), 0, 16, false, v => save({ integOverrides: { ...(cfg.integOverrides || {}), [mondayOf(today())]: v } }), 'INTEG override', 'h'),
-        h('button', { onclick: () => run(async () => { const next = { ...(cfg.integOverrides || {}) }; delete next[mondayOf(today())]; await db.put('settings', { key: 'plan', ...cfg, integOverrides: next }); }, 'clear override') }, 'Clear override')),
-      h('div', { class: 'mut', style: 'margin-top:6px' }, 'This is a daily value. It applies to every day in the week. Clear it to go back to the normal daily budget.'));
+        h('label', { class: 'field' }, h('span', {}, 'CPALE minimum per day (h)'), num(cfg.cpaleFloor, 0, 16, false, v => save({ cpaleFloor: v }), 'CPALE minimum per day', 'h')),
+        h('label', { class: 'field' }, h('span', {}, 'CPALE minimum per week (h)'), num(cfg.cpaleMinWeekly, 0, 112, false, v => save({ cpaleMinWeekly: v }), 'CPALE minimum per week', 'h'))),
+      h('div', { class: 'mut', style: 'margin-top:6px' }, 'Defaults are 1 hour each day and 5 hours per week. The daily minimum is protected first; the weekly minimum is a target that the planner reports honestly when classes or availability leave too little time.'),
+      h('div', { class: 'field', style: 'margin-top:14px' }, h('span', {}, 'How should available study time be split?'), splitMode),
+      cfg.splitMode === 'auto'
+        ? h('div', {},
+          h('div', { class: 'fieldgrid', style: 'margin-top:10px' }, h('label', { class: 'field' }, h('span', {}, 'INTEG daily request (h)'), num(cfg.integBudget, 0, 16, false, v => save({ integBudget: v }), 'INTEG daily request', 'h'))),
+          h('div', { class: 'field', style: 'margin-top:10px' }, h('span', {}, `INTEG request for this week (from ${mondayOf(today())})`),
+            num(integBudgetFor(cfg, today()), 0, 16, false, v => save({ integOverrides: { ...(cfg.integOverrides || {}), [mondayOf(today())]: v } }), 'INTEG weekly override', 'h'),
+            h('button', { onclick: () => run(async () => { const next = { ...(cfg.integOverrides || {}) }; delete next[mondayOf(today())]; await db.put('settings', { key: 'plan', ...cfg, integOverrides: next }); }, 'clear override') }, 'Clear override')),
+          h('div', { class: 'mut', style: 'margin-top:6px' }, 'Auto protects the CPALE daily and weekly minimums, then assigns INTEG up to its request. Any remaining free hours go to CPALE.'))
+        : h('div', { class: 'manual-split-wrap' }, h('p', { class: 'mut' }, 'Enter the weekly weekday hours for each track. These are requests; if a day exceeds the time left after classes, the Planner flags it and lets you choose what to trim.'), manualSplit));
   };
 
   const horizonToggle = () => h('div', { class: 'tool' },
@@ -71,7 +84,9 @@ export async function plannerPage(root) {
   const weekPanel = () => {
     const ws = weekSummary({ today: today(), cfg: d.cfg, sessions: d.sessions, plan: d.plan, classes: d.classes, term: d.term, horizon: S.horizon });
     return P(`Next ${S.horizon} days (from ${ws.monday})`, horizonToggle(),
-      h('div', {}, `Logged ${hrs(ws.actual)} of ${hrs(ws.target)} free hours · classes ${hrs(ws.classes)} · planned ${hrs(ws.planned)}`),
+      h('div', { class: 'mut' }, `Targets: CPALE ${hrs(ws.target)} · INTEG ${hrs(ws.integTarget)} · total free after classes ${hrs(ws.free)}.`),
+      ws.weeklyShortfallMin ? h('div', { class: 'overbudget', style: 'margin-top:8px' }, `CPALE weekly minimum is short by ${hrs(ws.weeklyShortfallMin)} after availability and class time.`) : null,
+      h('div', {}, `Logged ${hrs(ws.actual)} of CPALE target ${hrs(ws.target)} · classes ${hrs(ws.classes)} · planned ${hrs(ws.planned)}`),
       h('table', {}, h('tr', {}, ['Day', 'Class', 'Free', 'Planned', 'Done (ticked)', 'Logged', 'Status'].map(x => h('th', {}, x))),
         ws.rows.map(r => h('tr', {}, h('td', {}, `${DOW[new Date(r.date + 'T00:00:00Z').getUTCDay()]} ${r.date.slice(5)}`), h('td', {}, r.classMin ? hrs(r.classMin) : '–'), h('td', {}, hrs(r.avail)), h('td', {}, r.planned ? hrs(r.planned) : '–'), h('td', {}, r.planned ? hrs(r.doneMin) : '–'), h('td', {}, r.actual ? hrs(r.actual) : '–'),
           h('td', { style: r.status === 'missed' ? 'color:var(--err)' : r.status === 'done' ? 'color:var(--ac)' : '' }, STAT[r.status])))),
@@ -80,8 +95,19 @@ export async function plannerPage(root) {
 
   const planPanel = () => {
     const t = today(), upcoming = d.plan.filter(p => p.date >= t).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)), missed = missedItems(d.plan, t).sort((a, b) => a.date.localeCompare(b.date));
-    const over = [];
-    for (let i = 0; i < S.horizon; i++) { const date = addDays(t, i); const alloc = allocateDay({ cfg: d.cfg, date, classes: d.classes, term: d.term, cpalePlan: d.plan, integPlan: d.ip.items }); if (alloc.overBudget) over.push({ date, alloc }); }
+    const plannedDays = allocateDays({ cfg: d.cfg, dates: Array.from({ length: S.horizon }, (_, i) => addDays(t, i)), classes: d.classes, term: d.term, cpalePlan: d.plan, integPlan: d.ip.items });
+    const over = plannedDays.filter(a => a.overBudget).map(alloc => ({ date: alloc.date, alloc }));
+    const weeklyShort = plannedDays.filter(a => a.weeklyShortfallMin > 0);
+    const trimManualInteg = () => {
+      const next = [...d.cfg.integManual];
+      for (const { date, alloc } of over) next[weekdayOf(date)] = Math.min(next[weekdayOf(date)], alloc.integRoomMin / 60);
+      run(() => db.put('settings', { key: 'plan', ...d.cfg, integManual: next }), 'trim manual INTEG');
+    };
+    const trimManualCpale = () => {
+      const next = [...d.cfg.cpaleManual];
+      for (const { date } of over) next[weekdayOf(date)] = Math.min(next[weekdayOf(date)], d.cfg.cpaleFloor);
+      run(() => db.put('settings', { key: 'plan', ...d.cfg, cpaleManual: next }), 'trim manual CPALE');
+    };
     const suggest = () => { const { subjects, due } = subjectData(); S.preview = generatePlan({ start: t, horizon: S.horizon, cfg: d.cfg, subjects, due, cS: d.cS, classes: d.classes, term: d.term, cpalePlan: d.plan }); draw(); };
     const accept = () => { const { remove, add } = mergePlan(d.plan, planItems(S.preview.days, new Date().toISOString()), t); run(async () => { for (const p of remove) await db.del('plan', p.id); await db.putMany('plan', add); S.preview = null; toast('Plan saved'); }, 'save plan'); };
     const item = p => { const c = h('input', { type: 'checkbox', 'aria-label': 'Done' }); c.checked = p.done; c.addEventListener('change', () => run(() => db.put('plan', { ...p, done: c.checked }), 'plan item'));
@@ -96,7 +122,12 @@ export async function plannerPage(root) {
     };
     const pv = S.preview;
     return P('Plan', horizonToggle(),
-      over.length ? h('div', { class: 'overbudget', style: 'border:1px solid var(--err);padding:8px;margin-bottom:8px' }, h('strong', {}, 'Over budget this week'), h('p', { class: 'mut' }, `The INTEG request plus the CPALE floor is more than the free hours on ${over.length} day(s). The calculation protects the floor and trims the INTEG request.`), h('button', { onclick: () => { const mon = mondayOf(t); const next = Math.min(...over.map(x => x.alloc.integRoomMin)) / 60; run(async () => { await db.put('settings', { key: 'plan', ...d.cfg, integOverrides: { ...(d.cfg.integOverrides || {}), [mon]: next } }); }, 'trim integ'); } }, 'Trim INTEG to fit')) : null,
+      d.cfg.splitMode === 'manual' && over.length ? h('div', { class: 'overbudget', style: 'border:1px solid var(--err);padding:8px;margin-bottom:8px' },
+        h('strong', {}, 'Manual requests exceed free time'),
+        h('p', { class: 'mut' }, `The requested CPALE and INTEG hours exceed time left after classes on ${over.length} day(s). Actual targets are capped. Choose which request to reduce; the CPALE minimum stays protected.`),
+        h('div', { class: 'tool' }, h('button', { onclick: trimManualInteg }, 'Trim INTEG to fit'), h('button', { onclick: trimManualCpale }, 'Reduce CPALE to its minimum'))) : null,
+      d.cfg.splitMode === 'auto' && over.length ? h('div', { class: 'overbudget', style: 'border:1px solid var(--err);padding:8px;margin-bottom:8px' }, h('strong', {}, 'Over budget this week'), h('p', { class: 'mut' }, `The INTEG request plus the CPALE minimum exceeds free hours on ${over.length} day(s). Auto protects the CPALE minimum and caps INTEG. Reduce the saved request to clear the warning.`), h('button', { onclick: () => { const overrides = { ...(d.cfg.integOverrides || {}) }; for (const x of over) { const mon = mondayOf(x.date), cap = x.alloc.integRoomMin / 60; overrides[mon] = Math.min(Number.isFinite(Number(overrides[mon])) ? Number(overrides[mon]) : d.cfg.integBudget, cap); } run(() => db.put('settings', { key: 'plan', ...d.cfg, integOverrides: overrides }), 'trim integ'); } }, 'Trim INTEG to fit')) : null,
+      weeklyShort.length ? h('div', { class: 'overbudget', style: 'margin-bottom:8px' }, `CPALE weekly minimum is short by ${hrs(weeklyShort.reduce((a, x) => a + x.weeklyShortfallMin, 0))} in this plan window. ${d.cfg.splitMode === 'manual' ? 'Increase CPALE hours in Manual split settings.' : 'Classes and availability leave too little time, so the shortfall is shown honestly.'}`) : null,
       h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: suggest }, upcoming.length ? 'Re-plan from today' : `Suggest a plan for the next ${S.horizon} days`), h('span', { class: 'mut' }, 'Saving replaces only future unfinished items. Past and ticked items are kept.')),
       pv ? h('div', { class: 'panel', style: 'margin-bottom:8px' }, h('h2', {}, 'Suggested plan (not saved yet)'),
         pv.days.length ? [...pv.days.map(day => h('div', { style: 'margin:6px 0' }, h('b', {}, `${DOW[new Date(day.date + 'T00:00:00Z').getUTCDay()]} ${day.date.slice(5)} · ${hrs(day.hours * 60)} free${day.classMin ? ` (${hrs(day.classMin)} class)` : ''}${day.subject ? ' · ' + day.subject : ''}`),
@@ -186,9 +217,10 @@ export async function plannerPage(root) {
   const VIEWS = [['plan', 'Plan'], ['week', 'This week'], ['alloc', 'Time split'], ['settings', 'Settings']];
   const draw = () => {
     const cpalePanel = { plan: planPanel, week: weekPanel, alloc: allocPanel, settings: settingsPanel }[S.view] || planPanel;
+    const block = activeBlock(d.blocks, today());
     const scopeTabs = h('div', { class: 'tabs' }, [['cpale', 'CPALE plan'], ['integ', 'INTEG plan']].map(([k, l]) => h('button', { class: S.scope === k ? 'on' : '', onclick: () => { S.scope = k; draw(); } }, l)));
     const cpale = [h('div', { class: 'tabs' }, VIEWS.map(([k, l]) => h('button', { class: S.view === k ? 'on' : '', onclick: () => { S.view = k; draw(); } }, l))), cpalePanel()];
-    root.replaceChildren(h('h1', {}, 'Planner'), h('p', { class: 'mut', style: 'margin-top:0' }, 'One planner for both tracks. Classes come first, then INTEG, then the CPALE floor. Start the work from Study.'),
+    root.replaceChildren(h('h1', {}, 'Planner'), h('p', { class: 'mut', style: 'margin-top:0' }, `One planner for both tracks. ${block ? `Academic phase: ${block.name}. ` : ''}Phase dates label the term; daily targets come from availability, classes and Auto/Manual split settings. Start work from Study.`),
       scopeTabs, ...(S.scope === 'integ' ? [integPanel()] : cpale));
   };
   try { await load(); draw(); } catch (e) { report(e, 'planner'); }

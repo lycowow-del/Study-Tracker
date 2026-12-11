@@ -93,7 +93,7 @@ export function progress(items, isDone) {
   return { done, total: c.length, pct: c.length ? Math.round(100 * done / c.length) : 0 };
 }
 export function daysLeft(date, now = new Date()) {
-  if (!date) return null;
+  if (!isDate(String(date || ''))) return null;
   const t = new Date(date + 'T00:00:00'), n = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((t - n) / 864e5);
 }

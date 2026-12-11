@@ -4,7 +4,7 @@ import { SUBJECTS, screenGroups, progress, localISO } from './model.js';
 import { buildEvidence, analyze, buildSources } from './analytics.js';
 import { recommend, deadlines, activityFeed, weekMinutes } from './reco.js';
 import { weekSummary } from './planner.js';
-import { activeBlock, daysTo } from './sprint2.js';
+import { activeBlock, daysTo, isDate } from './sprint2.js';
 import { getSubj, setSubj } from './views.js';
 const COL = { Mastered: '#3ddc84', Developing: '#ffb454', Weak: '#ff6b6b', 'Too little evidence': '#5b646c' };
 const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
@@ -32,7 +32,7 @@ export async function dashboardPage(root) {
     });
     const cur = data.find(x => x.s === S.subj);
     const examIn = h('input', { type: 'date', value: d.exam, 'aria-label': 'CPALE exam date' });
-    examIn.addEventListener('change', () => run(() => db.put('settings', { key: 'exam', date: examIn.value }), 'exam date'));
+    examIn.addEventListener('change', () => { if (examIn.value && !isDate(examIn.value)) { hint('Enter a valid exam date.', 'err'); draw(); return; } run(() => db.put('settings', { key: 'exam', date: examIn.value }), 'exam date'); });
     const dl = deadlines(d.subs, d.exam, now).filter(x => !/ target$/.test(x.label)), nx = dl.find(x => x.days >= 0) || dl[0];
     const blk = activeBlock(d.blocks, localISO(now)), blkLeft = blk ? daysTo(blk.to, localISO(now)) : null;
     const wk = weekMinutes(d.assessments, now), ws = weekSummary({ today: localISO(now), cfg: d.cfg, sessions: d.sessions, plan: d.plan });

@@ -40,10 +40,13 @@ export function inTerm(date, term) {
   return true;
 }
 // A weekly class becomes one entry on every matching date inside the range and the term.
+// These are date-only ISO values. UTC arithmetic is deliberate: local conversion shifts days in UTC+8.
+const utcISODate = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; };
 export function classEntries(classes, from, to, term) {
+  if (!isDate(from) || !isDate(to) || from > to) return [];
   const out = [], step = 864e5;
   for (let d = Date.parse(from + 'T00:00:00Z'); ; d += step) {
-    const date = new Date(d).toISOString().slice(0, 10);
+    const date = utcISODate(d);
     if (date > to) break;
     if (!inTerm(date, term)) continue;
     const day = new Date(d).getUTCDay();
@@ -53,9 +56,10 @@ export function classEntries(classes, from, to, term) {
 }
 export const DATE_STEP = 864e5;
 export function rangeDates(from, to) {
+  if (!isDate(from) || !isDate(to) || from > to) return [];
   const out = [];
   for (let d = Date.parse(from + 'T00:00:00Z'); out.length < 400; d += DATE_STEP) {
-    const date = new Date(d).toISOString().slice(0, 10);
+    const date = utcISODate(d);
     if (date > to) break;
     out.push(date);
   }

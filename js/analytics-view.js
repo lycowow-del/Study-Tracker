@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { SUBJECTS, screenGroups, progress, localISO, depthOf } from './model.js';
 import { buildEvidence, analyze, bucket, nextAction, buildSources, velocity, consistency, retentionPairs, retentionSummary, calibration, errorShare, dayNum, statsFor } from './analytics.js';
 import { getSubj, setSubj } from './views.js';
+import { phasesFor, integTopics, subjectMastery, matchTopics } from './integ-topics.js';
 const COL = { Mastered: '#3ddc84', Developing: '#ffb454', Weak: '#ff6b6b', 'Too little evidence': '#5b646c' };
 const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
 const NS = 'http://www.w3.org/2000/svg';
@@ -32,7 +33,7 @@ export async function analyticsPage(root) {
   let d;
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), subs: await db.all('subjects'), cats: await db.errCats(), sessions: await db.all('sessions'), goals: await db.goalsCfg(),
-      types: await db.assessTypes(), prog: Object.fromEntries((await db.all('progress')).map(p => [p.id, p])), cS: await db.screenCfg(), cA: await db.analyticsCfg() };
+      types: await db.assessTypes(), prog: Object.fromEntries((await db.all('progress')).map(p => [p.id, p])), cS: await db.screenCfg(), cA: await db.analyticsCfg(), integPhases: (await db.get('settings', 'integPhases')) || {} };
   };
 
   // Everything past the four main columns lives here, collapsed.
@@ -110,18 +111,25 @@ export async function analyticsPage(root) {
     // 1. The one answer: where you stand and what to do first.
     const c = res.counts, cov = progress(groups.flatMap(g => g.files), id => !!(prog[id] && prog[id].done));
     const weak = res.per.filter(p => p.status === 'Weak').sort((a, b) => a.S - b.S);
-    const lowLeaves = [];
-    for (const p of res.per) for (const l of leafData(p)) if (l.self != null && l.self <= 4) lowLeaves.push({ ...l, group: p.g.group.name });
+    const weakLeaves = [];
+    for (const p of res.per) for (const l of leafData(p)) if (l.status === 'Weak') weakLeaves.push({ ...l, group: p.g.group.name });
+    const startItems = [
+      ...weak.slice(0, 3).map(p => `${p.g.group.name} (${fmt(p.S)})`),
+      ...weakLeaves.slice(0, 3).map(l => `${l.node.name} (${l.group}, ${l.self}/10)`)
+    ];
+    const moreStart = [
+      weak.length > 3 ? `${weak.length - 3} more weak subtopic${weak.length - 3 === 1 ? '' : 's'}` : '',
+      weakLeaves.length > 3 ? `${weakLeaves.length - 3} more weak ${weakLeaves.length - 3 === 1 ? 'leaf' : 'leaves'}` : ''
+    ].filter(Boolean).join(', ');
     const started = res.total - c.notStarted;
     const lead = !started ? 'Nothing rated or measured yet'
-      : !weak.length ? 'Nothing is weak right now'
-        : `${weak.length} weak subtopic${weak.length === 1 ? '' : 's'} to fix first`;
+      : !weak.length && !weakLeaves.length ? 'Nothing is weak right now'
+        : `${weak.length} weak subtopic${weak.length === 1 ? '' : 's'} and ${weakLeaves.length} weak ${weakLeaves.length === 1 ? 'leaf' : 'leaves'} need attention`;
     root.append(h('section', { class: 'panel' },
       h('div', { class: 'hrow1', style: 'margin:0 0 4px' }, h('h2', { style: 'margin:0' }, lead),
         h('span', { class: 'mut', style: 'margin-left:auto' }, `${res.total} subtopics`)),
-      weak.length ? h('div', { class: 'mut' }, 'Start with: ' + weak.slice(0, 3).map(p => `${p.g.group.name} (${fmt(p.S)})`).join(', ') + (weak.length > 3 ? `, and ${weak.length - 3} more` : ''))
+      startItems.length ? h('div', { class: 'mut' }, 'Start with: ' + startItems.join(', ') + (moreStart ? `, and ${moreStart}` : ''))
         : h('div', { class: 'mut' }, started ? 'Keep results fresh with a retest when something has gone quiet.' : 'Open Rate and rate a few subtopics, or log an assessment result.'),
-      lowLeaves.length ? h('div', { class: 'mut', style: 'margin-top:4px' }, `Low-rated leaves (4/10 or less): ${lowLeaves.slice(0, 3).map(l => `${l.node.name} (${l.group})`).join(', ')}${lowLeaves.length > 3 ? `, and ${lowLeaves.length - 3} more` : ''}`) : null,
       h('div', { class: 'bar', style: 'display:flex;height:14px;margin-top:12px;background:#ece9f2' }, ['Mastered', 'Developing', 'Weak', 'Too little evidence'].map(k => h('div', { style: `width:${res.total ? 100 * c[k] / res.total : 0}%;background:${COL[k]};height:100%`, title: `${k}: ${c[k]}` }))),
       h('section', { class: 'kpis', style: 'margin-top:12px' },
         big(c.Weak, 'Weak', '#b43a4a'), big(c.Developing, 'Developing', '#8b4721'), big(c.Mastered, 'Mastered', '#14634b'), big(c['Too little evidence'], 'Not confirmed')),
@@ -129,6 +137,21 @@ export async function analyticsPage(root) {
         `Not confirmed = ${c.notStarted} unrated · ${c.selfRated} rated only by you · ${c.tentative} too few questions · ${c.strongSoFar} strong but thin. `,
         `Coverage, shown separately: ${cov.done} of ${cov.total} notes files ticked.`),
       note(`Subtopic score = weighted correct / weighted questions from assessment results (repeat attempts ×${cA.repeatFactor}, fading to half every ${cA.halfLifeDays} days), blended with your 1–10 self-rating, which counts as ${cA.selfWeight} questions worth. Weak: under ${cS.weakBelow}%. Developing: ${cS.weakBelow}% to under ${cS.strongFrom}%. Mastered: ${cS.strongFrom}%+ with ${cA.masteryQ}+ measured questions from ${cA.masteryA}+ assessments; a self-rating alone never reaches Mastered. Quiz scores from older Rate versions are not used.`)));
+
+    // Overall mastery: the CPALE blended score and the INTEG tracker together. Topics are matched by name.
+    const itopics = integTopics(d.nodes, prog, S.subj, phasesFor(d.integPhases, S.subj), localISO());
+    if (itopics.length) {
+      const scored = res.per.filter(p => p.S != null), cpaleAvg = scored.length ? scored.reduce((a, p) => a + p.S, 0) / scored.length : null, integAvg = subjectMastery(itopics);
+      const both = [cpaleAvg, integAvg].filter(x => x != null), overallAvg = both.length ? both.reduce((a, b) => a + b, 0) / both.length : null;
+      const mt = matchTopics(res.per.map(p => ({ name: p.g.group.name, S: p.S, files: p.g.files })), itopics);
+      root.append(h('section', { class: 'panel', style: 'margin-top:12px' },
+        h('h2', {}, 'Overall mastery · CPALE + INTEG'),
+        h('section', { class: 'kpis' }, big(fmt(overallAvg), 'Overall'), big(fmt(cpaleAvg), 'CPALE score'), big(fmt(integAvg), 'INTEG tracker')),
+        mt.rows.length ? h('div', { style: 'overflow-x:auto;margin-top:8px' }, h('table', { class: 'ana' }, h('tr', {}, ['Topic', 'CPALE score', 'INTEG tracker', 'Combined'].map(x => h('th', {}, x))),
+          mt.rows.map(r => h('tr', {}, h('td', {}, r.name), h('td', {}, fmt(r.cpale)), h('td', {}, fmt(r.integ)), h('td', {}, fmt(r.combined)))))) : h('div', { class: 'mut', style: 'margin-top:8px' }, 'No INTEG topic shares a name with a CPALE subtopic yet.'),
+        mt.unmatched.length ? h('div', { class: 'mut', style: 'margin-top:6px' }, `${mt.unmatched.length} INTEG topic(s) with no CPALE match, counted in the INTEG figure only: ${mt.unmatched.slice(0, 4).map(t => t.name).join(', ')}${mt.unmatched.length > 4 ? ', …' : ''}`) : null,
+        note('INTEG tracker = average weighted-phase score of your INTEG topics for this subject (phases and weights from the Tracker). CPALE score = average blended subtopic score above. Overall = the average of the two. Topics are matched by name, ignoring numbering and punctuation; a matched topic\'s combined figure is the average of its CPALE and INTEG scores. Rename a topic in either place to line them up.')));
+    }
 
     // 2. Four columns: what, how sure, how much evidence, what to do.
     const tbl = h('table', { class: 'ana' }, h('tr', {}, ['Subtopic', 'Status', 'Score', 'Evidence', 'Do next'].map(x => h('th', {}, x))));

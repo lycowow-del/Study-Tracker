@@ -33,6 +33,12 @@ export function validateBackup(text, curVersion) {
     const bad = new Set(badDates.map(a => a.id));
     out.stores.assessments = out.stores.assessments.filter(a => !bad.has(a.id));
   }
+  const badSessions = out.stores.sessions.filter(s => !isDate(s.date));
+  if (badSessions.length) {
+    out.warnings.push(`${badSessions.length} study session(s) with an invalid date will be skipped.`);
+    const bad = new Set(badSessions.map(s => s.id));
+    out.stores.sessions = out.stores.sessions.filter(s => !bad.has(s.id));
+  }
   const rids = new Set(out.stores.rounds.map(r => r.id)), aids = new Set(out.stores.assessments.map(r => r.id));
   const sc = out.stores.screenings.filter(s => rids.has(s.roundId));
   if (sc.length < out.stores.screenings.length) { out.warnings.push(`${out.stores.screenings.length - sc.length} screening record(s) without a round will be skipped.`); out.stores.screenings = sc; }

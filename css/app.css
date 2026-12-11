@@ -186,3 +186,25 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .cal-item .btnlink{margin-left:auto}
 .cal-event{border-left:3px solid #7a5bd6;padding-left:8px}
 .calendar-add{margin-top:14px}
+
+/* ---- Personal (0.34.0): check-in pickers and the mood / energy / study rhythm ---- */
+.ci-label{font-size:.8rem;color:var(--mut);margin:10px 0 4px}
+.pick-row{display:flex;gap:6px;flex-wrap:wrap}
+.pick{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;font:inherit;font-size:.85rem;min-height:40px}
+.pick.on{background:#eae6ff;border-color:var(--ac);color:#3a2cb0;font-weight:600}
+.rhy{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(26px,1fr);gap:4px;overflow-x:auto;padding-bottom:4px}
+.rhy-d{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.68rem;color:var(--mut)}
+.rhy-cell{width:100%;text-align:center;padding:3px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:.85rem}
+.rhy-bar{width:100%;height:64px;display:flex;align-items:flex-end;background:#f4f2f8;border-radius:6px;overflow:hidden}
+.rhy-bar i{display:block;width:100%;background:var(--ac);opacity:.8}
+.jprev{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;font-size:.8rem}
+.journal-entry summary{min-width:0}
+.manual-split-wrap{overflow-x:auto;margin-top:10px}
+.manual-split{min-width:620px;width:100%}
+.manual-split td:first-child,.manual-split th:first-child{font-weight:650;text-align:left}
+.manual-split input[type=number]{min-width:58px}
+.overbudget{background:#fff4e6;border:1px solid #f0d59b;border-radius:10px;padding:8px 10px;color:#754a12}
+.calendar-block{border-left:4px solid var(--ac)}
+.calendar-block-dates{font-size:.9rem;font-weight:650;margin-top:6px}
+.calendar-block .calendar-section-head{align-items:center}
+.calendar-block .calendar-count{white-space:nowrap}

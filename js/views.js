@@ -3,7 +3,7 @@ import { classifyLink, copyText } from './links.js';
 import { nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from './syllabus-edit.js';
 import * as db from './db.js';
 import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO, applyBlockCodes, selfRollup, nodeTrack } from './model.js';
-import { activeBlock, daysTo, validateBlocks, tosLabel } from './sprint2.js';
+import { activeBlock, daysTo, validateBlocks, tosLabel, isDate } from './sprint2.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
 import { pwaPanel } from './pwa.js';
 const STATUSES = ['Core', 'Optional', 'Visitor', 'Gap', 'Reserved'];
@@ -14,36 +14,76 @@ export const getSubj = () => curSubj;
 const MOODS = [[1, '😞', 'Low'], [2, '🙁', 'Down'], [3, '😐', 'Okay'], [4, '🙂', 'Good'], [5, '😄', 'Great']];
 const moodEmoji = value => (MOODS.find(x => x[0] === value) || [])[1] || '·';
 const moodWord = value => (MOODS.find(x => x[0] === value) || [])[2] || '';
+const ENERGY = [[1, 'Drained'], [2, 'Low'], [3, 'Okay'], [4, 'Good'], [5, 'Charged']];
+const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 export async function personal(root) {
-  const S = { date: localISO(), mood: 3, text: '', evTitle: '', evDate: localISO(), evTime: '', evNotes: '' };
-  let entries = [], events = [];
+  const S = { date: localISO(), mood: null, energy: null, text: '', editId: '', range: 14, q: '', refocus: false, evTitle: '', evDate: localISO(), evTime: '', evNotes: '', evEdit: '' };
+  let entries = [], events = [], sessions = [];
   const load = async () => {
     const rec = (await db.get('settings', 'journal')) || {}; entries = Array.isArray(rec.entries) ? rec.entries : [];
-    const ev = (await db.get('settings', 'personalEvents')) || {}; events = Array.isArray(ev.items) ? ev.items : [];
+    const ev = (await db.get('settings', 'personalEvents')) || {}; events = Array.isArray(ev.items) ? ev.items.filter(x => x && isDate(String(x.date || ''))) : [];
+    sessions = (await db.all('sessions')).filter(s => !s.removedAt);
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
+  const saveJournal = list => db.put('settings', { key: 'journal', entries: list });
+  const saveEvents = list => db.put('settings', { key: 'personalEvents', items: list });
+  const picker = (label, options, get, set) => {
+    const btns = options.map(([v, l]) => {
+      const b = h('button', { type: 'button', class: 'pick' + (get() === v ? ' on' : ''), 'aria-pressed': String(get() === v), title: l, onclick: () => { set(get() === v ? null : v); btns.forEach(x => { const on = get() === x._v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }); } }, label(v, l));
+      b._v = v; return b;
+    });
+    return h('div', { class: 'pick-row' }, ...btns);
+  };
   const draw = () => {
-    const date = h('input', { type: 'date', value: S.date, 'aria-label': 'Journal date' });
+    // ---- check-in: mood and energy in one tap each, text optional ----
+    const date = h('input', { type: 'date', value: S.date, 'aria-label': 'Check-in date' });
     date.addEventListener('change', () => { S.date = date.value; });
-    const mood = h('select', { 'aria-label': 'Mood' }, MOODS.map(([v, emoji, label]) => h('option', { value: v, selected: v === S.mood }, `${emoji} ${label}`)));
-    mood.addEventListener('change', () => { S.mood = Number(mood.value); });
-    const text = h('textarea', { rows: 4, placeholder: 'What happened today? What do you want to remember?', style: 'width:100%', 'aria-label': 'Journal entry' });
+    const text = h('textarea', { rows: 3, placeholder: 'Optional: what happened today? What do you want to remember?', 'aria-label': 'Journal entry' }, S.text);
     text.addEventListener('input', () => { S.text = text.value; });
-    const add = () => {
+    const reset = () => { S.editId = ''; S.mood = null; S.energy = null; S.text = ''; S.date = localISO(); };
+    const save = () => {
       const body = S.text.trim();
-      if (!body) { toast('Write something first.', 'err'); return; }
-      const e = { id: 'j' + Date.now().toString(36), date: S.date, mood: S.mood, text: body, createdAt: new Date().toISOString() };
-      run(async () => { await db.put('settings', { key: 'journal', entries: [e, ...entries] }); S.text = ''; }, 'add journal entry');
+      if (!isDate(S.date)) { toast('Enter a valid check-in date.', 'err'); return; }
+      if (S.mood == null && !body) { toast('Pick a mood or write something.', 'err'); return; }
+      const now = new Date().toISOString();
+      run(async () => {
+        if (S.editId) await saveJournal(entries.map(x => (x.id === S.editId ? { ...x, date: S.date, mood: S.mood, energy: S.energy, text: body, updatedAt: now } : x)));
+        else await saveJournal([{ id: 'j' + Date.now().toString(36), date: S.date, mood: S.mood, energy: S.energy, text: body, createdAt: now }, ...entries]);
+        reset();
+      }, 'save journal entry');
     };
-    const days = [];
-    for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(localISO(d)); }
-    const moodOf = iso => { const e = entries.find(x => x.date === iso); return e ? e.mood : null; };
-    const strip = h('div', { class: 'mood-strip' }, ...days.map(iso => {
-      const m = moodOf(iso);
-      return h('div', { class: 'mood-cell' + (m ? ' mood-' + m : ''), title: `${iso}${m ? ' · ' + moodWord(m) : ''}`, 'aria-label': `${iso}${m ? ' · ' + moodWord(m) : ' · no entry'}` }, h('span', {}, iso.slice(8)), h('b', {}, m ? moodEmoji(m) : '·'));
-    }));
-    const list = [...entries].sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const checkin = h('section', { class: 'panel' },
+      h('h2', {}, S.editId ? 'Edit check-in' : 'Daily check-in'),
+      h('div', { class: 'journal-form' }, h('label', {}, 'Date', date)),
+      h('div', { class: 'ci-label' }, 'Mood'), picker((v, l) => `${moodEmoji(v)} ${l}`, MOODS.map(([v, , l]) => [v, l]), () => S.mood, v => { S.mood = v; }),
+      h('div', { class: 'ci-label' }, 'Energy (optional)'), picker((v, l) => `${v} ${l}`, ENERGY, () => S.energy, v => { S.energy = v; }),
+      h('div', { class: 'ci-label' }, 'Note (optional)'), text,
+      h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: save }, S.editId ? 'Update check-in' : '+ Save check-in'), S.editId ? h('button', { onclick: () => { reset(); draw(); } }, 'Cancel') : null));
 
+    // ---- rhythm: mood, energy and study minutes per day, side by side ----
+    const mins = new Map(); for (const s of sessions) mins.set(s.date, (mins.get(s.date) || 0) + (Number(s.minutes) || 0));
+    const latest = iso => entries.filter(e => e.date === iso).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const days = []; for (let i = S.range - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(localISO(d)); }
+    const rows = days.map(iso => { const l = latest(iso), m = (l.find(e => e.mood != null) || {}).mood ?? null, en = (l.find(e => e.energy != null) || {}).energy ?? null; return { iso, mood: m, energy: en, min: mins.get(iso) || 0 }; });
+    const maxMin = Math.max(60, ...rows.map(r => r.min));
+    const moods = rows.filter(r => r.mood != null).map(r => r.mood), energies = rows.filter(r => r.energy != null).map(r => r.energy);
+    const low = rows.filter(r => r.mood != null && r.mood <= 2), rest = rows.filter(r => r.mood != null && r.mood >= 3);
+    const insight = low.length >= 3 && rest.length >= 3 ? `On your ${low.length} low-mood days you studied ${Math.round(avg(low.map(r => r.min)))} min on average, against ${Math.round(avg(rest.map(r => r.min)))} min on the other ${rest.length}. A small sample, so read it as a hint, not a cause.` : '';
+    const grid = h('div', { class: 'rhy' }, ...rows.map(r => h('div', { class: 'rhy-d', title: `${r.iso}${r.mood ? ' · mood ' + moodWord(r.mood) : ''}${r.energy ? ' · energy ' + r.energy + '/5' : ''} · ${r.min} min studied` },
+      h('span', { class: 'rhy-date' }, r.iso.slice(8)),
+      h('b', { class: 'rhy-cell' + (r.mood ? ' mood-' + r.mood : '') }, r.mood ? moodEmoji(r.mood) : '·'),
+      h('span', { class: 'rhy-en' }, r.energy != null ? String(r.energy) : '·'),
+      h('div', { class: 'rhy-bar' }, h('i', { style: `height:${Math.round(100 * r.min / maxMin)}%` })),
+      h('span', { class: 'rhy-min' }, r.min ? String(r.min) : ''))));
+    const rangeBtn = n => h('button', { class: S.range === n ? 'on' : '', onclick: () => { S.range = n; draw(); } }, n + ' days');
+    const rhythm = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('div', { class: 'hrow1', style: 'margin:0 0 6px' }, h('h2', { style: 'margin:0' }, 'Mood, energy and study'), h('div', { class: 'tool', style: 'margin:0 0 0 auto' }, rangeBtn(14), rangeBtn(30))),
+      grid,
+      h('p', { class: 'mut', style: 'margin:6px 0 0' }, 'Per day: mood, energy (1 to 5), then a bar for minutes studied from the Study log. A dot means no check-in.'),
+      h('div', { class: 'mut', style: 'margin-top:4px' }, `Average mood ${moods.length ? avg(moods).toFixed(1) + '/5' : '–'} · energy ${energies.length ? avg(energies).toFixed(1) + '/5' : '–'} · ${Math.round(avg(rows.map(r => r.min)))} min studied per day · ${moods.length} of ${rows.length} days checked in.`),
+      insight ? h('div', { class: 'mut', style: 'margin-top:4px' }, insight) : null);
+
+    // ---- events: upcoming first, past folded, editable ----
     const evTitle = h('input', { type: 'text', placeholder: 'Event title', value: S.evTitle, 'aria-label': 'Personal event title' });
     evTitle.addEventListener('input', () => { S.evTitle = evTitle.value; });
     const evDate = h('input', { type: 'date', value: S.evDate, 'aria-label': 'Personal event date' });
@@ -52,33 +92,48 @@ export async function personal(root) {
     evTime.addEventListener('change', () => { S.evTime = evTime.value; });
     const evNotes = h('input', { type: 'text', placeholder: 'Notes (optional)', value: S.evNotes, 'aria-label': 'Personal event notes' });
     evNotes.addEventListener('input', () => { S.evNotes = evNotes.value; });
+    const resetEv = () => { S.evTitle = ''; S.evNotes = ''; S.evTime = ''; S.evEdit = ''; S.evDate = localISO(); };
     const addEvent = () => {
       const title = S.evTitle.trim();
       if (!title) { toast('Give the event a title.', 'err'); return; }
-      const e = { id: 'e' + Date.now().toString(36), title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim(), createdAt: new Date().toISOString() };
-      run(async () => { await db.put('settings', { key: 'personalEvents', items: [...events, e] }); S.evTitle = ''; S.evNotes = ''; }, 'add personal event');
+      if (!isDate(S.evDate)) { toast('Enter a valid event date.', 'err'); return; }
+      run(async () => {
+        if (S.evEdit) await saveEvents(events.map(x => (x.id === S.evEdit ? { ...x, title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim() } : x)));
+        else await saveEvents([...events, { id: 'e' + Date.now().toString(36), title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim(), createdAt: new Date().toISOString() }]);
+        resetEv();
+      }, 'save personal event');
     };
     evTitle.addEventListener('keydown', e => { if (e.key === 'Enter') addEvent(); });
-    const sortedEvents = [...events].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const today = localISO(), when = d => (d === today ? 'Today' : d === localISO(new Date(Date.now() + 864e5)) ? 'Tomorrow' : d);
+    const byDate = (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time));
+    const upcoming = events.filter(e => e.date >= today).sort(byDate), past = events.filter(e => e.date < today).sort((a, b) => byDate(b, a));
+    const evRow = e => h('div', { class: 'personal-event' }, h('b', {}, e.title), h('span', { class: 'mut' }, `${when(e.date)}${e.time ? ' · ' + e.time : ''}${e.notes ? ' · ' + e.notes : ''}`),
+      h('button', { 'aria-label': 'Edit event ' + e.title, onclick: () => { Object.assign(S, { evEdit: e.id, evTitle: e.title, evDate: e.date, evTime: e.time || '', evNotes: e.notes || '' }); draw(); } }, 'Edit'),
+      h('button', { 'aria-label': 'Remove event ' + e.title, onclick: () => { if (confirm(`Remove "${e.title}"?`)) run(() => saveEvents(events.filter(x => x.id !== e.id)), 'delete personal event'); } }, '×'));
+    const evPanel = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('h2', {}, `Personal events (${upcoming.length} upcoming)`),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'These events show on the Calendar under the Personal filter.'),
+      h('div', { class: 'task-form' }, evTitle, evDate, evTime, evNotes, h('button', { class: S.evEdit ? 'btn-primary' : '', onclick: addEvent }, S.evEdit ? 'Update event' : '+ Add event'), S.evEdit ? h('button', { onclick: () => { resetEv(); draw(); } }, 'Cancel') : null),
+      upcoming.length ? upcoming.map(evRow) : h('p', { class: 'mut' }, 'Nothing upcoming. Add an event above.'),
+      past.length ? h('details', { class: 'more', style: 'margin-top:8px' }, h('summary', {}, `Past events (${past.length})`), past.map(evRow)) : null);
 
-    root.replaceChildren(h('h1', {}, 'Personal'),
-      h('p', { class: 'mut' }, 'A journal, a mood check and your own events. It stays on this device.'),
-      h('section', { class: 'panel' },
-        h('h2', {}, 'Mood, last 14 days'), strip,
-        h('p', { class: 'mut', style: 'margin-bottom:0' }, 'One emoji a day. A day without an entry shows a dot.'),
-        h('div', { class: 'journal-form' }, h('label', {}, 'Date', date), h('label', {}, 'Mood', mood), h('label', { class: 'journal-body' }, 'Entry', text), h('button', { class: 'btn-primary', onclick: add }, '+ Save entry'))),
-      h('section', { class: 'panel', style: 'margin-top:10px' },
-        h('h2', {}, `Personal events (${sortedEvents.length})`),
-        h('p', { class: 'mut', style: 'margin-top:0' }, 'These events show on the Calendar under the Personal filter.'),
-        h('div', { class: 'task-form' }, evTitle, evDate, evTime, evNotes, h('button', { onclick: addEvent }, '+ Add event')),
-        sortedEvents.length ? sortedEvents.map(e => h('div', { class: 'personal-event' }, h('b', {}, e.title),
-          h('span', { class: 'mut' }, `${e.date}${e.time ? ' · ' + e.time : ''}${e.notes ? ' · ' + e.notes : ''}`),
-          h('button', { 'aria-label': 'Remove event', onclick: () => { if (confirm(`Remove "${e.title}"?`)) run(async () => { await db.put('settings', { key: 'personalEvents', items: events.filter(x => x.id !== e.id) }); }, 'delete personal event'); } }, '×'))) : h('p', { class: 'mut' }, 'No personal events yet. Add the first one above.')),
-      h('section', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Journal (${list.length})`),
-        list.length ? list.map(e => h('details', { class: 'journal-entry' },
-          h('summary', {}, h('b', {}, e.date), h('span', { class: 'mood-chip mood-' + e.mood, title: moodWord(e.mood) }, moodEmoji(e.mood))),
-          h('p', {}, e.text), h('button', { onclick: () => { if (confirm('Delete this entry?')) run(async () => { await db.put('settings', { key: 'journal', entries: entries.filter(x => x.id !== e.id) }); }, 'delete journal entry'); } }, 'Delete')))
-          : h('p', { class: 'mut' }, 'No entries yet. Write the first one above.')));
+    // ---- journal: searchable, with previews and edit ----
+    const q = S.q.trim().toLowerCase();
+    const list = [...entries].filter(e => !q || (e.text || '').toLowerCase().includes(q) || e.date.includes(q)).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const search = h('input', { type: 'search', placeholder: 'Search entries', value: S.q, 'aria-label': 'Search journal', style: 'max-width:240px' });
+    search.addEventListener('input', () => { S.q = search.value; S.refocus = true; draw(); });
+    if (S.refocus) { S.refocus = false; queueMicrotask(() => { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }); }
+    const jPanel = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('div', { class: 'hrow1', style: 'margin:0 0 6px' }, h('h2', { style: 'margin:0' }, `Journal (${list.length}${q ? ' found' : ''})`), h('div', { style: 'margin-left:auto' }, search)),
+      list.length ? list.map(e => h('details', { class: 'journal-entry' },
+        h('summary', {}, h('b', {}, e.date), e.mood ? h('span', { class: 'mood-chip mood-' + e.mood, title: moodWord(e.mood) }, moodEmoji(e.mood)) : null,
+          e.energy ? h('span', { class: 'mood-chip', title: 'Energy ' + e.energy + '/5' }, '⚡ ' + e.energy) : null,
+          h('span', { class: 'mut jprev' }, (e.text || '').replace(/\s+/g, ' ').slice(0, 90) || 'Check-in only')),
+        e.text ? h('p', {}, e.text) : null,
+        h('div', { class: 'tool', style: 'margin:0' }, h('button', { onclick: () => { Object.assign(S, { editId: e.id, date: e.date, mood: e.mood ?? null, energy: e.energy ?? null, text: e.text || '' }); draw(); scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Edit'),
+          h('button', { onclick: () => { if (confirm('Delete this entry?')) run(() => saveJournal(entries.filter(x => x.id !== e.id)), 'delete journal entry'); } }, 'Delete'))))
+        : h('p', { class: 'mut' }, q ? 'No entry matches your search.' : 'No entries yet. Save your first check-in above.'));
+    root.replaceChildren(h('h1', {}, 'Personal'), h('p', { class: 'mut' }, 'A daily check-in, your own events and a journal. It stays on this device.'), checkin, rhythm, evPanel, jPanel);
   };
   try { await load(); draw(); } catch (e) { report(e, 'personal'); }
 }
@@ -472,7 +527,7 @@ export async function settings(root) {
     h('div', { class: 'tool' }, h('button', { onclick: addBlock }, '+ Add block')));
   const examDate = ((await db.get('settings', 'exam')) || {}).date || '';
   const examIn = h('input', { type: 'date', value: examDate, 'aria-label': 'CPALE exam date' });
-  examIn.addEventListener('change', guard(async () => { await db.put('settings', { key: 'exam', date: examIn.value }); }));
+  examIn.addEventListener('change', guard(async () => { if (examIn.value && !isDate(examIn.value)) { toast('Enter a valid exam date.', 'err'); return; } await db.put('settings', { key: 'exam', date: examIn.value }); }));
   const examPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'CPALE exam date'),
     h('div', { class: 'tool' }, h('label', {}, 'Exam date', examIn)),
     h('div', { class: 'mut' }, 'Drives the countdown on the Command Center and the Calendar.'));
