@@ -1,0 +1,156 @@
+/* Tickmark — Integ window (Phase 3.5, Release A). Uses the app's existing panel and table styles. */
+.integ-table{width:100%;border-collapse:collapse}
+.integ-table th,.integ-table td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}
+.integ-table th{font-size:.78rem;color:var(--mut);font-weight:600}
+.integ-table input[type=text]{width:100%;min-width:110px}
+.integ-table input[type=number]{width:64px}
+.integ-table td:first-child{min-width:110px}
+.integ-table.cw td{padding:6px 8px}
+.integ-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.integ-settings{margin-top:12px;align-items:end}
+.integ-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.integ-card{background:var(--card2,#f2f1f7);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.integ-card span{font-size:.78rem;color:var(--mut)}
+.integ-card strong{font-size:1.5rem;line-height:1.1}
+.integ-card small{color:var(--mut);font-size:.78rem}
+.integ-card.ok{border-color:#9ed9c2;background:#eaf7f1}
+.integ-card.bad{border-color:#f0b3b3;background:#fdeeee}
+.cw-stage{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
+.cw-stage input{width:17px;height:17px;cursor:pointer}
+.cw-conf{min-width:78px;font-size:.8rem}
+.cw td:first-child{min-width:118px}
+.cw-link{display:flex;gap:4px;margin-top:4px;align-items:center}
+.cw-link input{flex:1;min-width:0!important}
+.cw-link .btnlink,.cw-link .warn{padding:2px 6px;font-size:.75rem;white-space:nowrap}
+.cls td:nth-child(3){white-space:nowrap}
+.tag-weak{background:#fdeeee;border-color:#f0b3b3}
+.tag-fair{background:#fff6e5;border-color:#f0d59b}
+.tag-mastered{background:#eaf7f1;border-color:#9ed9c2}
+@media(max-width:700px){.integ-table{font-size:.85rem}.integ-table input{min-width:60px}}
+.todo-group{margin-top:14px}
+.todo-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:4px 2px}
+.todo-row{display:grid;grid-template-columns:20px minmax(120px,1fr) 70px 72px 28px;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line)}
+.todo-title{font-weight:500;overflow-wrap:anywhere}
+.todo-done .todo-title{text-decoration:line-through;color:var(--mut)}
+@media(max-width:700px){.todo-row{grid-template-columns:20px 1fr 28px}.todo-row .mut{display:none}}
+.integ-month{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+.integ-dow{font-size:.72rem;color:var(--mut);text-align:center;font-weight:600}
+.integ-cell{min-height:64px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:4px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;font:inherit;color:var(--tx)}
+.integ-cell .d{font-weight:600;font-size:.8rem}
+.integ-cell .n{font-size:.68rem;color:var(--mut)}
+.integ-cell .dots{display:flex;gap:2px;flex-wrap:wrap}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--ac);display:inline-block}
+.dot.assess{background:#b47a2c}.dot.class{background:#14634b}.dot.term{background:#8b4721}
+.integ-cell.out{opacity:.45}.integ-cell.today{outline:2px solid var(--ac)}.integ-cell.sel{background:#eee8ff;border-color:var(--ac)}
+.integ-cal-daylist{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+.integ-cal-daylist h3{font-size:.95rem;margin:0 0 6px}
+.integ-cal-item{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.integ-unscheduled{margin-top:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chip2{background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:.78rem}
+@media(max-width:700px){.integ-cell{min-height:48px}.integ-cell .dots{display:none}}
+.order-list{display:grid;gap:4px;margin:8px 0}
+.order-item{display:flex;gap:8px;align-items:center;padding:4px 2px;border-bottom:1px solid var(--line)}
+.order-item b{min-width:44px}
+.order-item .mut{margin-left:auto;font-size:.8rem}
+.plan-day{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)}
+.plan-day b{min-width:96px}
+.plan-item{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid var(--line)}
+.plan-item b{min-width:44px}
+
+/* ---- INTEG tracker (0.33.0): three study phases and weighted mastery ---- */
+.trk-bars{display:grid;gap:6px;margin-top:12px}
+.trk-phasebar{display:grid;grid-template-columns:78px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--mut)}
+.trk-phasebar .bar{margin:0}
+.trk-strip{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px}
+.trk-empty{border:1px dashed var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--surface3)}
+.trk-chapter{margin-top:18px}
+.trk-ch-head{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px}
+.trk-ch-name{font-weight:700;border:0;background:transparent;padding:2px 0;width:100%;min-width:0}
+.trk-ch-name:focus,.trk-name:focus{background:#fff;border:1px solid var(--line);border-radius:6px}
+.trk-topic{padding:8px 0;border-bottom:1px solid #f1eff6}
+.trk-top{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;gap:8px;align-items:center}
+.trk-name{border:0;background:transparent;padding:2px 0;font:inherit;width:100%;min-width:0}
+.trk-score{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--surface2);color:var(--mut);white-space:nowrap}
+.trk-score.ok{background:#eaf7f1;color:#14634b}
+.trk-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px}
+.trk-stage{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--mut)}
+.trk-stage input{width:17px;height:17px;margin:0;accent-color:var(--ac)}
+.trk-sep{width:1px;height:16px;background:var(--line);margin:0 2px}
+.trk-disc{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--mut)}
+.trk-disc input{width:16px;height:16px;margin:0;accent-color:var(--ac)}
+.trk-controls input[type=date]{font-size:11.5px;padding:2px 4px}
+.trk-controls .self{font-size:11.5px;padding:2px 4px;width:92px}
+.trk-flag{font-size:10.5px;font-weight:700;background:#fff4e6;color:#8b4721;border-radius:999px;padding:1px 8px}
+.trk-add{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.trk-add input{flex:1;min-width:150px}
+.trk-topic-select{flex:1;min-width:220px;max-width:520px}
+.trk-add .btn-primary{white-space:nowrap}
+.trk-paste{display:grid;gap:8px;margin-top:8px}
+@media(max-width:520px){.trk-phasebar{grid-template-columns:66px 1fr}.trk-controls .self{width:100%}}
+
+/* ---- INTEG tracker table (0.34.0): editable phase columns ---- */
+.trk{table-layout:auto;min-width:760px}
+.trk th.tp,.trk td.tp{min-width:200px}
+.trk th.ph{text-align:center;vertical-align:bottom}
+.ph-box{display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+.ph-name{width:84px;text-align:center;font-weight:600;font-size:12px;border:1px solid transparent;background:transparent;padding:2px 4px;border-radius:6px}
+.ph-name:hover,.ph-name:focus{border-color:var(--line);background:#fff}
+.ph-wrap{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:82px;box-sizing:border-box;font-size:12px;font-weight:700;color:var(--ac);border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:#fff}
+.ph-w{width:58px!important;min-width:0!important;box-sizing:border-box;border:0;background:transparent;text-align:center;font:inherit;padding:0}
+.ph-n{font-size:11px}
+.ph-x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;padding:0;line-height:1;font-size:12px;opacity:.55}
+.ph-x:hover,.ph-x:focus{opacity:1}
+.ph-add{width:30px;height:30px;border-radius:50%;border:1.5px dashed var(--line);background:#fff;color:var(--ac);font-size:18px;line-height:1;padding:0}
+.trk .addc{background:#fcfbff;border-left:1px dashed var(--line);border-right:1px dashed var(--line);text-align:center;width:46px}
+.trk td.c{text-align:center}
+.trk td.c input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);margin:0}
+.tp-box{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:6px;align-items:center}
+.trk .prog{display:flex;align-items:center;gap:8px;min-width:120px}
+.trk .prog b{font-size:12px;min-width:34px}
+.trk .bar{flex:1;height:8px;margin:0}
+.trk .bar i.ok{background:#14805f}
+.trk .disc{display:flex;align-items:center;gap:6px}
+.trk .disc input[type=date]{font-size:11.5px;padding:2px 4px;min-width:0!important;width:118px}
+.trk .self{font-size:12px;padding:2px 4px;width:100px}
+.trk-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.trk-search{margin-left:auto;min-width:180px}
+.chip2.on{background:#eae6ff;border-color:var(--ac);color:#3a2cb0}
+.trk-wt{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px}
+.trk-wt.ok{background:#eaf7f1;color:#14634b}
+.trk-wt.bad{background:#fff4e6;color:#8b4721}
+.plan-edit{display:grid;gap:4px;flex:1;min-width:220px}
+.plan-topics{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.recall-action{display:grid;justify-items:start;gap:3px;min-width:105px}
+.recall-action small{font-size:11px;white-space:nowrap}
+.recall-overdue{color:#a33a3a;font-size:12px;font-weight:750}
+.recall-due{color:#8b4721;font-size:12px;font-weight:750}
+.recall-panel{border-color:var(--ac)}
+.recall-response{display:block;width:100%;min-height:150px;resize:vertical;margin:8px 0}
+.recall-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.recall-rate p{flex-basis:100%;margin:4px 0}
+.recall-history{border-top:1px solid var(--line);padding:8px 0}
+.recall-history p{white-space:pre-wrap;margin:6px 0}
+.recall-queue{margin:8px 0 14px;padding:12px}
+.recall-queue h3{margin:0 0 8px}
+.recall-queue-list{display:grid;gap:6px}
+.recall-queue-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)}
+.recall-queue-item strong{flex:1;min-width:200px}
+@media(max-width:700px){.trk-search{margin-left:0;width:100%}}
+
+/* ---- INTEG Master Subject Dashboard ---- */
+.dash-table th,.dash-table td{vertical-align:middle}
+.dash-subject{border:0;background:transparent;color:var(--ac);font:inherit;font-weight:750;padding:3px 6px;cursor:pointer}
+.dash-spark{width:104px;height:34px;display:block;overflow:visible}
+.dash-pass{stroke:#c18a36;stroke-width:1;stroke-dasharray:3 2}
+.dash-trend{fill:none;stroke:var(--ac);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dash-dot{fill:var(--ac);stroke:#fff;stroke-width:.7}
+.dash-up{color:#14634b;font-weight:700}
+.dash-down{color:#a33a3a;font-weight:700}
+.dash-focus{display:inline-block;border-radius:999px;padding:3px 9px;font-size:.78rem;white-space:normal}
+.dash-focus.ok{background:#eaf7f1;color:#14634b}
+.dash-focus.warn{background:#fff4e6;color:#8b4721}
+.dash-focus.bad{background:#fdeeee;color:#9c3030}
+.dash-focus.muted{background:var(--surface2);color:var(--mut)}
+.dash-quiz{margin-top:14px}
+.dash-quiz h2{margin:0}
+@media(max-width:850px){.dash-table{min-width:720px}.dash-focus{max-width:210px}}

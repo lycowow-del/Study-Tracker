@@ -8,7 +8,6 @@ import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 import { trackOf, typeAverage } from './track.js';
 import { activeBlock } from './sprint2.js';
 import { pullDueBeforeAssessment, dueStatus } from './recall.js';
-import { integTopics, subjectMastery, pickTopics, phasesFor } from './integ-topics.js';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 60).toFixed(1) + ' h';
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
 
@@ -19,7 +18,7 @@ export async function plannerPage(root) {
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), prog: await db.all('progress'),
       types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'),
-      classes: await db.all('classes'), recalls: await db.all('recalls'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' }, blocks: await db.blocksCfg(), phCfg: (await db.get('settings', 'integPhases')) || {} };
+      classes: await db.all('classes'), recalls: await db.all('recalls'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' }, blocks: await db.blocksCfg() };
     const savedIp = (await db.get('settings', 'integPlan')) || {};
     d.ip = { items: Array.isArray(savedIp.items) ? savedIp.items : [], mode: savedIp.mode === 'weakest' ? 'weakest' : 'order', order: Array.isArray(savedIp.order) && savedIp.order.length ? savedIp.order : [...SUBJECTS] };
   };
@@ -162,21 +161,14 @@ export async function plannerPage(root) {
     for (const r of d.rows) (by.get(r.assessmentId) || by.set(r.assessmentId, []).get(r.assessmentId)).push(r);
     const scoreMap = new Map(d.assessments.filter(a => !a.removedAt).map(a => [a.id, overall(by.get(a.id) || []).score]));
     const subjectAvg = id => typeAverage(d.assessments.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.subject === id).map(a => scoreMap.get(a.id))).avg;
-    const progById = Object.fromEntries(d.prog.map(x => [x.id, x]));
-    const topicsOf = id => integTopics(d.nodes, progById, id, phasesFor(d.phCfg, id), t);
-    // Rank by the tracker's topic mastery when a subject has topics, else by logged results.
-    const subjectScore = id => { const m = subjectMastery(topicsOf(id)); return m != null ? m : subjectAvg(id); };
-    const scores = Object.fromEntries(SUBJECTS.map(id => [id, subjectScore(id)]));
-    const topicsBySubject = Object.fromEntries(SUBJECTS.map(id => [id, topicsOf(id)]));
-    const endDay = addDays(t, horizon - 1), inWindow = i => i.date >= t && i.date <= endDay;
+    const scores = Object.fromEntries(SUBJECTS.map(id => [id, subjectAvg(id)]));
     const ranked = rankSubjects({ subjects: SUBJECTS, scores, mode: ip.mode, order: ip.order });
     const order = [...ip.order.filter(id => SUBJECTS.includes(id)), ...SUBJECTS.filter(id => !ip.order.includes(id))];
     const saveIp = patch => { S.ipreview = null; run(async () => { await db.put('settings', { key: 'integPlan', ...ip, ...patch }); }, 'integ plan'); };
-    const gen = () => { S.ipreview = buildIntegPlan({ start: t, horizon, cfg: d.cfg, classes: d.classes, term: d.term, subjects: SUBJECTS, scores, order, mode: ip.mode, cpalePlan: d.plan, now: new Date().toISOString(), topicsBySubject, keep: ip.items.filter(i => inWindow(i) && (i.manual || i.done)) }); draw(); };
-    // Items you edited or ticked stay; everything else in the window is replaced by the accepted suggestion.
-    const accept = () => run(async () => { const keepOld = ip.items.filter(i => !inWindow(i) || i.manual || i.done); await db.put('settings', { key: 'integPlan', ...ip, items: [...keepOld, ...S.ipreview.items] }); S.ipreview = null; toast('INTEG plan saved'); }, 'save integ plan');
+    const gen = () => { S.ipreview = buildIntegPlan({ start: t, horizon, cfg: d.cfg, classes: d.classes, term: d.term, subjects: SUBJECTS, scores, order, mode: ip.mode, cpalePlan: d.plan, now: new Date().toISOString() }); draw(); };
+    const accept = () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: S.ipreview.items }); S.ipreview = null; toast('INTEG plan saved'); }, 'save integ plan');
     const move = (i, delta) => { const a = [...order]; const j = i + delta; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveIp({ order: a }); };
-    const saved = ip.items.filter(inWindow).sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject));
+    const saved = ip.items.filter(i => i.date >= t && i.date <= addDays(t, horizon - 1)).sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject));
     const dueRecalls = d.recalls.filter(r => r.status === 'completed').reduce((latest, r) => {
       const old = latest.get(r.topicId), order = old ? String(r.completedAt).localeCompare(String(old.completedAt)) || String(r.createdAt).localeCompare(String(old.createdAt)) : 1;
       if (!old || order > 0) latest.set(r.topicId, r); return latest;
@@ -188,31 +180,14 @@ export async function plannerPage(root) {
       const due = pullDueBeforeAssessment(r.nextDue, events, topic.id, t, r.completedAt || t), status = dueStatus(due, t);
       return status === 'overdue' || status === 'due' ? { topic, due, status, subject: topic.subject } : null;
     }).filter(Boolean).sort((a, b) => (a.status === b.status ? 0 : a.status === 'overdue' ? -1 : 1) || a.due.localeCompare(b.due) || a.subject.localeCompare(b.subject));
-    // One editor for a suggested or saved item: subject, minutes and topics can all be overridden by hand.
-    const editor = (i, apply) => {
-      const n = Math.min(4, Math.max(1, Math.round(i.minutes / 30)));
-      const subj = h('select', { 'aria-label': 'Subject for ' + i.date }, SUBJECTS.map(id => h('option', { value: id, selected: id === i.subject }, id)));
-      subj.addEventListener('change', () => apply({ subject: subj.value, topics: pickTopics(topicsOf(subj.value), n).map(x => ({ id: x.id, name: x.name })), manual: true }));
-      const min = h('input', { type: 'number', min: 5, step: 5, value: String(i.minutes), style: 'width:70px', 'aria-label': 'Minutes for ' + i.date });
-      min.addEventListener('change', () => { const v = Math.round(Number(min.value) / 5) * 5; if (!(v >= 5)) { toast('Minutes must be at least 5.', 'err'); draw(); return; } apply({ minutes: v, manual: true }); });
-      const have = new Set((i.topics || []).map(x => x.id));
-      const addable = topicsOf(i.subject).filter(x => !have.has(x.id));
-      const add = h('select', { 'aria-label': 'Add a topic to ' + i.date }, h('option', { value: '' }, '+ topic'), addable.map(x => h('option', { value: x.id }, `${x.name} · ${Math.round(x.score)}%`)));
-      add.addEventListener('change', () => { const x = addable.find(y => y.id === add.value); if (x) apply({ topics: [...(i.topics || []), { id: x.id, name: x.name }], manual: true }); });
-      const chips = (i.topics || []).map(x => h('span', { class: 'chip2' }, x.name + ' ',
-        h('button', { class: 'trk-x', 'aria-label': 'Remove topic ' + x.name, onclick: () => apply({ topics: i.topics.filter(y => y.id !== x.id), manual: true }) }, '×')));
-      return h('div', { class: 'plan-edit' }, h('div', { class: 'tool', style: 'margin:0' }, subj, min, h('span', { class: 'mut' }, 'min'), i.manual ? h('span', { class: 'trk-flag', title: 'You edited this. A new suggestion will not overwrite it.' }, 'edited') : null),
-        h('div', { class: 'plan-topics' }, chips.length ? chips : h('span', { class: 'mut' }, topicsOf(i.subject).length ? 'No open topic. Add one with + topic.' : `No ${i.subject} topics in the INTEG Tracker yet. Add them there.`), addable.length ? add : null));
-    };
-    const patchSaved = (id, patch) => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => (x.id === id ? { ...x, ...patch } : x)) }); }, 'integ plan item');
-    const patchPreview = (id, patch) => { S.ipreview = { ...S.ipreview, items: S.ipreview.items.map(x => (x.id === id ? { ...x, ...patch } : x)) }; draw(); };
-    const noteOf = i => i.subject + ' INTEG study' + ((i.topics || []).length ? ': ' + i.topics.map(x => x.name).join(', ') : '');
     const itemRow = i => {
       const box = h('input', { type: 'checkbox', checked: !!i.done, 'aria-label': 'Done: ' + i.subject });
-      box.addEventListener('change', () => patchSaved(i.id, { done: box.checked }));
-      return h('div', { class: 'plan-item' }, box, h('b', { style: 'min-width:48px' }, i.date.slice(5)), editor(i, p => patchSaved(i.id, p)),
-        h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(i.subject)}&note=${encodeURIComponent(noteOf(i))}` }, 'Start'),
-        h('button', { 'aria-label': 'Remove plan item', onclick: () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.filter(x => x.id !== i.id) }); }, 'remove integ plan item') }, '×'));
+      box.addEventListener('change', () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => x.id === i.id ? { ...x, done: box.checked } : x) }); }, 'integ plan item'));
+      const min = h('input', { type: 'number', min: 0, max: 600, step: 5, value: i.minutes, style: 'width:72px', 'aria-label': 'Minutes for ' + i.subject });
+      min.addEventListener('change', () => { const v = Math.max(0, Math.min(600, Number(min.value) || 0)); run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => x.id === i.id ? { ...x, minutes: v } : x) }); }, 'integ plan minutes'); });
+      return h('div', { class: 'plan-item' }, box, h('b', {}, i.subject), h('span', {}, i.date.slice(5)), min, h('span', { class: 'mut' }, 'min'),
+        h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(i.subject)}&note=${encodeURIComponent(i.subject + ' INTEG study')}` }, 'Start'),
+        h('button', { onclick: () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.filter(x => x.id !== i.id) }); }, 'remove integ plan item') }, '×'));
     };
     const pv = S.ipreview;
     return P('INTEG study plan',
@@ -227,20 +202,29 @@ export async function plannerPage(root) {
         h('button', { class: ip.mode === 'order' ? 'on' : '', onclick: () => saveIp({ mode: 'order' }) }, 'My order'),
         h('button', { class: ip.mode === 'weakest' ? 'on' : '', onclick: () => saveIp({ mode: 'weakest' }) }, 'Weakest first')),
       ip.mode === 'weakest'
-        ? h('div', { class: 'tool' }, h('span', { class: 'mut' }, 'Ranked by lowest tracker mastery (or logged result if a subject has no topics): '), ...ranked.map((id, i) => h('span', { class: 'chip2' }, `${i + 1}. ${id}${scores[id] == null ? '' : ' · ' + (Math.round(scores[id] * 100) / 100).toFixed(2) + '%'}`)))
+        ? h('div', { class: 'tool' }, h('span', { class: 'mut' }, 'Ranked by lowest INTEG result: '), ...ranked.map((id, i) => h('span', { class: 'chip2' }, `${i + 1}. ${id}${scores[id] == null ? '' : ' · ' + (Math.round(scores[id] * 100) / 100).toFixed(2) + '%'}`)))
         : h('div', { class: 'order-list' }, ...order.map((id, i) => h('div', { class: 'order-item' }, h('b', {}, id), h('span', { class: 'mut' }, scores[id] == null ? 'no result' : (Math.round(scores[id] * 100) / 100).toFixed(2) + '%'),
           h('button', { onclick: () => move(i, -1), disabled: i === 0, title: 'Move up' }, '↑'), h('button', { onclick: () => move(i, 1), disabled: i === order.length - 1, title: 'Move down' }, '↓')))),
       h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: gen }, pv ? 'Suggest again' : `Suggest a plan for the next ${horizon} days`)),
       pv ? h('div', { class: 'panel', style: 'margin-top:8px' }, h('h3', {}, 'Suggested INTEG plan (not saved yet)'),
-        pv.days.every(day => !day.kept && !pv.items.some(x => x.date === day.date)) ? h('p', { class: 'mut' }, 'No INTEG room in this window: the saved CPALE plan already uses the free hours. Lower the CPALE plan, or raise the INTEG budget under Settings, then suggest again.') : null,
         ...pv.days.map(day => {
-          const it = pv.items.find(x => x.date === day.date);
-          return h('div', { class: 'plan-item' }, h('b', { style: 'min-width:48px' }, day.date.slice(5)),
-            it ? editor(it, p => patchPreview(it.id, p)) : h('span', { class: 'mut', style: 'flex:1' }, day.kept ? 'Your saved item stays.' : 'No INTEG room today.'),
+          const min = h('input', { type: 'number', min: 0, max: 600, step: 5, value: day.minutes, style: 'width:72px', 'aria-label': 'Suggested INTEG minutes for ' + day.date });
+          const apply = value => {
+            const v = Math.max(0, Math.min(600, Math.floor((Number(value) || 0) / 5) * 5)); day.minutes = v;
+            const item = S.ipreview.items.find(x => x.date === day.date);
+            if (item && v < 5) S.ipreview.items = S.ipreview.items.filter(x => x !== item);
+            else if (item) item.minutes = v;
+            draw();
+          };
+          min.addEventListener('change', () => apply(min.value));
+          const subj = h('select', { 'aria-label': 'Suggested INTEG subject for ' + day.date }, SUBJECTS.map(s => h('option', { value: s, selected: s === day.subject }, s)));
+          subj.addEventListener('change', () => { day.subject = subj.value; const item = S.ipreview.items.find(x => x.date === day.date); if (item) item.subject = subj.value; draw(); });
+          return h('div', { class: 'plan-day' }, h('b', {}, day.date.slice(5)), subj, min, h('span', { class: 'mut' }, 'min'),
+            h('button', { 'aria-label': 'Remove INTEG item for ' + day.date, onclick: () => apply(0) }, '✕'),
             h('span', { class: 'mut' }, `free ${(day.freeMin / 60).toFixed(1)} h · CPALE ${(day.used / 60).toFixed(1)} h · room ${(day.room / 60).toFixed(1)} h`),
-            it ? h('button', { 'aria-label': 'Drop this day from the plan', onclick: () => { S.ipreview = { ...pv, items: pv.items.filter(x => x.id !== it.id) }; draw(); } }, '×') : null);
+            day.overBudget ? h('span', { class: 'mut' }, ` · request trimmed by ${(day.shortfallMin / 60).toFixed(1)} h`) : null);
         }),
-        h('div', { class: 'mut' }, 'Each day lists the topics to study. Change the subject, minutes or topics, or drop a day, before you save.'),
+        h('div', { class: 'mut' }, 'Edit the minutes, change the subject, or remove a day before you save.'),
         h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: accept }, 'Accept and save this plan'), h('button', { onclick: () => { S.ipreview = null; draw(); } }, 'Discard'))) : null,
       h('h3', { style: 'margin-top:14px' }, 'Saved INTEG plan'),
       saved.length ? saved.map(itemRow) : h('p', { class: 'mut' }, 'No saved INTEG plan yet. Suggest one, then accept it.'),

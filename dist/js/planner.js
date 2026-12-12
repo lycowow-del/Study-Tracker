@@ -1,0 +1,176 @@
+// Pure planning logic (no DOM or IndexedDB). Package 9.
+import { tosFactor } from './sprint2.js';
+import { hoursOf } from './integ.js';
+export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
+// hours[getDay()]: index 0 = Sunday. Defaults are placeholders inside your stated 2-4 hours on weekdays; weekends are editable.
+export const DEFAULT_PLAN = { hours: [2, 3, 3, 3, 3, 3, 4], blockDays: 3, reviewMinutes: 20, focus: 3, cpaleFloor: 1, cpaleMinWeekly: 5, integBudget: 2, integOverrides: {}, splitMode: 'auto', cpaleManual: [1, 1, 1, 1, 1, 1, 1], integManual: [1, 1, 1, 1, 1, 1, 1] };
+const DAY = 864e5;
+const weekHours = values => Array.from({ length: 7 }, (_, i) => { const n = Number(values && values[i]); return Number.isFinite(n) ? Math.min(16, Math.max(0, n)) : 0; });
+export function normPlanCfg(value = {}) {
+  const cfg = { ...DEFAULT_PLAN, ...(value || {}) };
+  return { ...cfg,
+    hours: Array.isArray(value && value.hours) ? weekHours(value.hours) : [...DEFAULT_PLAN.hours],
+    splitMode: cfg.splitMode === 'manual' ? 'manual' : 'auto',
+    cpaleFloor: Math.min(16, Math.max(0, Number.isFinite(Number(cfg.cpaleFloor)) ? Number(cfg.cpaleFloor) : 1)),
+    cpaleMinWeekly: Math.min(112, Math.max(0, Number.isFinite(Number(cfg.cpaleMinWeekly)) ? Number(cfg.cpaleMinWeekly) : 5)),
+    integBudget: Math.min(16, Math.max(0, Number(cfg.integBudget) || 0)),
+    cpaleManual: weekHours(cfg.cpaleManual), integManual: weekHours(cfg.integManual),
+    integOverrides: cfg.integOverrides && typeof cfg.integOverrides === 'object' ? cfg.integOverrides : {}
+  };
+}
+export const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+export const weekdayOf = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
+export const mondayOf = iso => addDays(iso, -((weekdayOf(iso) + 6) % 7));
+// Classes are fixed busy time: the plan may use only the hours left after them.
+export function classHoursOn(date, classes = [], term = null) {
+  if (!classes || !classes.length) return 0;
+  if (term && ((term.start && date < term.start) || (term.end && date > term.end))) return 0;
+  const day = weekdayOf(date);
+  return classes.filter(c => Number(c.day) === day).reduce((a, c) => a + hoursOf(c), 0);
+}
+export const freeHours = (value, date, classes = [], term = null) => { const cfg = normPlanCfg(value); return Math.max(0, cfg.hours[weekdayOf(date)] - classHoursOn(date, classes, term)); };
+// Integ's share for a given day, with a per-week override (keyed by the Monday of that week).
+export const integBudgetFor = (cfg, date) => {
+  cfg = normPlanCfg(cfg);
+  if (cfg.splitMode === 'manual') return cfg.integManual[weekdayOf(date)];
+  const mon = mondayOf(date);
+  const o = cfg && cfg.integOverrides && cfg.integOverrides[mon];
+  return Number.isFinite(Number(o)) ? Number(o) : (Number(cfg && cfg.integBudget) || 0);
+};
+// What the CPALE planner may use: free hours minus Integ's share, never below zero.
+export const cpaleFreeHours = (cfg, date, classes = [], term = null) => allocateDay({ cfg, date, classes, term }).cpaleTargetMin / 60;
+
+// One allocation rule for every planner and every calendar.
+// Free = availability - classes. The CPALE floor is protected first. INTEG gets the smaller of
+// its request and the room left above the floor. A saved CPALE plan also reserves its own hours.
+// All values are minutes.
+export function allocateDay({ cfg: value, date, classes = [], term = null, cpalePlan = [], integPlan = [] }) {
+  const cfg = normPlanCfg(value), manual = cfg.splitMode === 'manual', dow = weekdayOf(date);
+  const sum = list => list.filter(p => p.date === date && !p.done && !p.removedAt).reduce((a, p) => a + (Number(p.minutes) || 0), 0);
+  const availableMin = Math.max(0, Math.round(cfg.hours[dow] * 60));
+  const classMin = Math.max(0, Math.round(classHoursOn(date, classes, term) * 60));
+  const freeMin = Math.max(0, availableMin - classMin);
+  const integRequestedMin = Math.max(0, Math.round(integBudgetFor(cfg, date) * 60));
+  const cpaleFloorMin = Math.max(0, Math.round(cfg.cpaleFloor * 60));
+  const cpalePlannedMin = sum(cpalePlan);
+  const integPlannedMin = sum(integPlan);
+  const cpaleManualMin = manual ? Math.round(cfg.cpaleManual[dow] * 60) : 0;
+  const cpaleReservedMin = Math.max(cpaleFloorMin, cpalePlannedMin, cpaleManualMin);
+  const integRoomMin = Math.max(0, freeMin - cpaleReservedMin);
+  const integTargetMin = Math.min(integRequestedMin, integRoomMin);
+  const cpaleTargetMin = manual ? Math.min(freeMin, cpaleReservedMin) : Math.max(0, freeMin - integTargetMin);
+  const totalRequestMin = Math.max(cpaleFloorMin, cpalePlannedMin, cpaleManualMin) + integRequestedMin;
+  return {
+    availableMin, classMin, freeMin, integRequestedMin, cpaleFloorMin, cpaleManualMin, cpalePlannedMin, integPlannedMin,
+    cpaleReservedMin, integRoomMin, integTargetMin, cpaleTargetMin,
+    unallocatedMin: Math.max(0, freeMin - integTargetMin - cpaleTargetMin),
+    weeklyShortfallMin: 0,
+    cpaleShortfallMin: Math.max(0, cpaleFloorMin - cpaleTargetMin),
+    overBudget: totalRequestMin > freeMin + 1e-9,
+    shortfallMin: Math.max(0, totalRequestMin - freeMin)
+  };
+}
+// Apply the weekly CPALE minimum consistently across each displayed week. Auto mode can reduce the
+// INTEG request to protect that minimum; Manual mode reports any shortfall without changing inputs.
+export function allocateDays({ cfg: value, dates, classes = [], term = null, cpalePlan = [], integPlan = [] }) {
+  const cfg = normPlanCfg(value), days = dates.map(date => ({ date, ...allocateDay({ cfg, date, classes, term, cpalePlan, integPlan }) }));
+  const weeks = new Map();
+  for (const d of days) { const key = mondayOf(d.date); (weeks.get(key) || weeks.set(key, []).get(key)).push(d); }
+  for (const group of weeks.values()) {
+    const target = cfg.cpaleMinWeekly * 60 * group.length / 7;
+    let short = Math.max(0, Math.round(target - group.reduce((a, d) => a + d.cpaleTargetMin, 0)));
+    if (cfg.splitMode === 'auto' && short) {
+      for (const d of [...group].sort((a, b) => b.integTargetMin - a.integTargetMin || b.date.localeCompare(a.date))) {
+        const cut = Math.min(short, d.integTargetMin);
+        d.integTargetMin -= cut; d.cpaleTargetMin += cut; d.unallocatedMin = Math.max(0, d.freeMin - d.integTargetMin - d.cpaleTargetMin);
+        short -= cut; if (!short) break;
+      }
+      short = Math.max(0, Math.round(target - group.reduce((a, d) => a + d.cpaleTargetMin, 0)));
+    }
+    group[group.length - 1].weeklyShortfallMin = short;
+    group[group.length - 1].weeklyTargetMin = Math.round(target);
+  }
+  return days;
+}
+// Weight of a subtopic = (Strong cut-off - score) x counted notes files x exam weight (E17: the sheet's
+// TOS weight, or 1 where a sheet has none). Unknown score is treated as the Weak cut-off.
+export const topicWeight = (t, cS) => Math.max(0, cS.strongFrom - (t.S ?? cS.weakBelow)) * t.size * tosFactor(t);
+// Split `units` whole 15-minute units across weights (largest-remainder rounding).
+export function split(units, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0), raw = weights.map(w => units * w / sum), base = raw.map(Math.floor);
+  let rem = units - base.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - base[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; k < rem; k++) base[order[k][1]]++;
+  return base;
+}
+// subjects: [{id, topics:[{gid,name,size,ticked,S}]}]; due: [{id,subject,name,priority}] retests already ranked.
+export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null, cpalePlan = [] }) {
+  const dates = Array.from({ length: horizon }, (_, i) => addDays(start, i));
+  const allocations = allocateDays({ cfg, dates, classes, term, cpalePlan });
+  const days = [];
+  for (let i = 0; i < horizon; i++) {
+    const date = dates[i], alloc = allocations[i], free = alloc.cpaleTargetMin / 60;
+    if (free > 0) days.push({ date, hours: free, classMin: alloc.classMin, alloc });
+  }
+  const subs = subjects.map(s => ({ ...s, ws: s.topics.map(t => ({ t, w: topicWeight(t, cS) })).filter(x => x.w > 0) })).filter(s => s.ws.length);
+  const need = subs.map(s => s.ws.reduce((a, x) => a + x.w, 0)), total = need.reduce((a, b) => a + b, 0);
+  const planned = Object.fromEntries(subs.map(s => [s.id, 0])), topicHours = {}, usedDue = new Set();
+  let cur = null, left = 0, soFar = 0;
+  const out = [];
+  for (const day of days) {
+    let subject = null;
+    if (subs.length) {
+      if (left > 0 && cur) subject = cur;
+      else {
+        let best = -Infinity;
+        subs.forEach((s, i) => { const def = need[i] / total * (soFar + day.hours) - planned[s.id]; if (def > best + 1e-9) { best = def; subject = s.id; } });
+        cur = subject; left = cfg.blockDays;
+      }
+      left--;
+    }
+    const units = Math.floor(day.hours * 60 / 15), avail = due.filter(x => !usedDue.has(x.id));
+    const rSlots = Math.min(Math.floor(cfg.reviewMinutes / 15), Math.floor(units / 3), avail.length), reviews = [];
+    for (const x of avail.slice(0, rSlots)) { usedDue.add(x.id); reviews.push({ ...x, minutes: 15 }); }
+    const items = [];
+    if (subject) {
+      const s = subs.find(x => x.id === subject), studyUnits = units - reviews.length;
+      const cand = s.ws.map(x => ({ ...x, p: x.w / (1 + (topicHours[x.t.gid] || 0)) })).sort((a, b) => b.p - a.p || a.t.name.localeCompare(b.t.name)).slice(0, Math.max(1, Math.min(cfg.focus, studyUnits)));
+      const u = split(studyUnits, cand.map(c => c.p));
+      cand.forEach((c, i) => {
+        if (u[i] > 0) { items.push({ subject, gid: c.t.gid, name: c.t.name, minutes: u[i] * 15, kind: 'study', label: c.t.ticked < c.t.size ? 'Make or review notes' : 'Practice questions and test' }); topicHours[c.t.gid] = (topicHours[c.t.gid] || 0) + u[i] * 15 / 60; }
+      });
+      planned[subject] += day.hours;
+    }
+    soFar += day.hours;
+    out.push({ ...day, subject, items, reviews });
+  }
+  return { days: out, shares: subs.map((s, i) => ({ subject: s.id, share: need[i] / total })) };
+}
+export function planItems(days, now) {
+  const out = [];
+  for (const day of days) {
+    for (const it of day.items) out.push({ id: `p:${day.date}:${it.subject}:${it.gid}`, date: day.date, subject: it.subject, gid: it.gid, name: it.name, minutes: it.minutes, kind: 'study', label: it.label, done: false, createdAt: now });
+    for (const r of day.reviews) out.push({ id: `p:${day.date}:rv:${r.id}`, date: day.date, subject: r.subject, gid: '', name: r.name, minutes: r.minutes, kind: 'review', label: 'Spaced review', done: false, createdAt: now });
+  }
+  return out;
+}
+// Saving a plan replaces future unfinished items only; past and finished items are never touched.
+export function mergePlan(existing, generated, today) {
+  const stale = p => p.date >= today && !p.done, keep = new Set(existing.filter(p => !stale(p)).map(p => p.id));
+  return { remove: existing.filter(stale), add: generated.filter(p => !keep.has(p.id)) };
+}
+export const missedItems = (plan, today) => plan.filter(p => p.date < today && !p.done);
+export function weekSummary({ today, cfg, sessions, plan, classes = [], term = null, horizon = 7 }) {
+  const mon = mondayOf(today), dates = Array.from({ length: horizon }, (_, i) => addDays(mon, i));
+  const allocations = allocateDays({ cfg, dates, classes, term, cpalePlan: plan });
+  const rows = [];
+  for (let i = 0; i < horizon; i++) {
+    const date = dates[i], alloc = allocations[i], cls = alloc.classMin, avail = alloc.freeMin;
+    const actual = sessions.filter(s => !s.removedAt && s.date === date).reduce((a, s) => a + s.minutes, 0);
+    const items = plan.filter(p => p.date === date), planned = items.reduce((a, p) => a + p.minutes, 0), doneMin = items.filter(p => p.done).reduce((a, p) => a + p.minutes, 0);
+    const status = date > today ? 'upcoming' : planned === 0 ? (actual > 0 ? 'unplanned' : 'none') : doneMin >= planned ? 'done' : date === today ? 'today' : 'missed';
+    rows.push({ date, avail, cpaleTarget: alloc.cpaleTargetMin, integTarget: alloc.integTargetMin, weeklyShortfallMin: alloc.weeklyShortfallMin || 0, classMin: cls, planned, actual, doneMin, items: items.length, status });
+  }
+  const sum = k => rows.reduce((a, r) => a + r[k], 0);
+  return { monday: mon, rows, free: sum('avail'), target: sum('cpaleTarget'), integTarget: sum('integTarget'), weeklyShortfallMin: sum('weeklyShortfallMin'), classes: sum('classMin'), actual: sum('actual'), planned: sum('planned') };
+}
