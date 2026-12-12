@@ -4,7 +4,7 @@ import { SUBJECTS, screenGroups, progress, localISO } from './model.js';
 import { buildEvidence, analyze, buildSources } from './analytics.js';
 import { recommend, deadlines, activityFeed, weekMinutes } from './reco.js';
 import { weekSummary } from './planner.js';
-import { activeBlock, daysTo } from './sprint2.js';
+import { activeBlock, daysTo, isDate } from './sprint2.js';
 import { getSubj, setSubj } from './views.js';
 const COL = { Mastered: '#3ddc84', Developing: '#ffb454', Weak: '#ff6b6b', 'Too little evidence': '#5b646c' };
 const fmt = x => x == null ? '–' : (+x.toFixed(1)) + '%';
@@ -32,7 +32,7 @@ export async function dashboardPage(root) {
     });
     const cur = data.find(x => x.s === S.subj);
     const examIn = h('input', { type: 'date', value: d.exam, 'aria-label': 'CPALE exam date' });
-    examIn.addEventListener('change', () => run(() => db.put('settings', { key: 'exam', date: examIn.value }), 'exam date'));
+    examIn.addEventListener('change', () => { if (examIn.value && !isDate(examIn.value)) { hint('Enter a valid exam date.', 'err'); draw(); return; } run(() => db.put('settings', { key: 'exam', date: examIn.value }), 'exam date'); });
     const dl = deadlines(d.subs, d.exam, now).filter(x => !/ target$/.test(x.label)), nx = dl.find(x => x.days >= 0) || dl[0];
     const blk = activeBlock(d.blocks, localISO(now)), blkLeft = blk ? daysTo(blk.to, localISO(now)) : null;
     const wk = weekMinutes(d.assessments, now), ws = weekSummary({ today: localISO(now), cfg: d.cfg, sessions: d.sessions, plan: d.plan });
@@ -67,7 +67,7 @@ export async function dashboardPage(root) {
         h('table', {}, h('tr', {}, ['Subject', 'Mastered', 'Developing', 'Weak', 'Too little', 'Notes'].map(x => h('th', {}, x))),
           data.map(x => h('tr', {}, h('td', {}, x.s), x.groups.length
             ? [x.res.counts.Mastered, x.res.counts.Developing, x.res.counts.Weak, x.res.counts['Too little evidence'], `${x.cov.done}/${x.cov.total}`].map(v => h('td', {}, v))
-            : h('td', { colspan: 5, class: 'mut' }, 'no syllabus yet'))))),
+            : h('td', { colspan: 5, class: 'mut' }, 'no topics yet'))))),
       // Next actions
       cur && cur.groups.length
         ? (function () {
@@ -86,18 +86,19 @@ export async function dashboardPage(root) {
               rec.snoozed.length ? h('div', { class: 'tool' }, h('button', { onclick: () => { S.snz = !S.snz; draw(); } }, `${S.snz ? 'Hide' : 'Show'} snoozed (${rec.snoozed.length})`)) : null,
               S.snz ? rec.snoozed.map(r => card(r, true)) : null);
           })()
-        : h('section', { class: 'panel' }, h('h2', {}, 'Next actions'), h('div', { class: 'mut' }, `${S.subj} has no syllabus yet. Add topics in Syllabus.`))));
+        : h('section', { class: 'panel' }, h('h2', {}, 'Next actions'), h('div', { class: 'mut' }, `${S.subj} has no topics yet. Add them in Topics.`))));
 
     // More detail
     const weakest = cur && cur.groups.length ? cur.res.per.filter(p => (p.Q >= cS.minQ || p.self != null) && p.S != null).sort((a, b) => a.S - b.S).slice(0, 5) : [];
     const src = cur && cur.groups.length ? buildSources({ rounds: d.rounds, screenings: d.screenings, assessments: d.assessments, rows: d.rows, subject: S.subj, skipTypes: skip }).slice(-5).reverse() : [];
     const feed = activityFeed({ assessments: d.assessments, rounds: d.rounds, progress: d.prog, nodes: d.nodes });
-    root.append(h('details', { class: 'more', style: 'margin-top:16px' }, h('summary', {}, 'More detail: weakest subtopics, results, activity'),
+    root.append(h('details', { class: 'more', style: 'margin-top:16px' }, h('summary', {}, 'More detail: weakest note topics, results, activity'),
       h('div', { class: 'grid', style: 'margin-top:8px' },
-        h('div', { class: 'panel' }, h('h2', {}, `Weakest subtopics (${S.subj})`), weakest.length ? h('table', {}, weakest.map(p => h('tr', {}, h('td', {}, p.g.group.name), h('td', {}, fmt(p.S)), h('td', { class: 'mut' }, p.Q ? `${p.Q} q` : `self ${p.self}/10`), h('td', {}, pill(p.status))))) : h('div', { class: 'mut' }, 'Rate a subtopic in Screening, or log an assessment.')),
+        h('div', { class: 'panel' }, h('h2', {}, `Weakest note topics (${S.subj})`), weakest.length ? h('table', {}, weakest.map(p => h('tr', {}, h('td', {}, `${p.g.group.catalogId ? p.g.group.catalogId + ' · ' : ''}${p.g.group.name}`), h('td', {}, fmt(p.S)), h('td', { class: 'mut' }, p.Q ? `${p.Q} q` : `self ${p.self}/10`), h('td', {}, pill(p.status))))) : h('div', { class: 'mut' }, 'Open Rate and rate a note topic, or log an assessment.')),
         h('div', { class: 'panel' }, h('h2', {}, `Recent results (${S.subj})`), src.length ? src.map(s => h('div', {}, `${s.name} · ${s.date} · ${fmt(s.score)}`, h('div', { class: 'bar' }, h('i', { style: `width:${s.score}%` })))) : h('div', { class: 'mut' }, 'No results yet.')),
         h('div', { class: 'panel' }, h('h2', {}, 'Recent activity'), feed.length ? feed.map(e => h('div', {}, h('span', { class: 'mut' }, e.ts.slice(0, 10) + ' '), e.text)) : h('div', { class: 'mut' }, 'Nothing yet.')),
         h('div', { class: 'panel' }, h('h2', {}, 'Assessment time'), h('div', {}, `${wk.minutes} min in ${wk.count} assessment${wk.count === 1 ? '' : 's'}, last 7 days`), hint('Separate from the study log: assessment minutes are not added to planned hours.')))));
   };
   try { await load(); draw(); } catch (e) { report(e, 'dashboard'); }
 }
+

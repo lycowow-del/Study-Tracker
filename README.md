@@ -2,6 +2,8 @@
 
 Personal study workspace for CPALE, Integ and coursework. Runs entirely in your browser; study data stays on your device.
 
+Current build: **0.39.0**. The CPALE **Topics** page uses the reviewed flat Notes Reference catalog, while read-only official TOS weights appear as references beside topics and in Analytics.
+
 ## Deploy (GitHub Pages)
 1. Upload all files from this folder to the repository root, keeping the folders (css, js, data, icons, tests) and the root files (index.html, sw.js, manifest.webmanifest).
 2. Settings > Pages > Deploy from branch (main, /root). Open the Pages URL.

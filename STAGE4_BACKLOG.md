@@ -1,0 +1,304 @@
+# Tickmark — Stage 4 Backlog
+
+**Stage 4 purpose: design, review, and launch one phase at a time.** This is the active planning backlog. Stage 3 is retained as a historical record in [STAGE3_BACKLOG.md](STAGE3_BACKLOG.md) and [STAGE3_AUDIT.md](STAGE3_AUDIT.md).
+
+## Stage 4 working rules
+
+- **Design then launch one phase at a time.** Finish a phase's design and acceptance criteria, review them with the user, and wait for explicit approval to launch/build that phase. Later phases may remain undesigned while an approved phase launches; this is not blanket approval for the rest of Stage 4. Do not implement during a phase's design step.
+- Carry forward unfinished Stage 3 work, but first compare it with the current 0.38 build. Some unchecked Stage 3 boxes were later shipped or made obsolete; do not repeat completed work.
+- Preserve the current architecture and user data unless an approved design requires a reviewed migration. No destructive migration.
+- Keep user-owned notes/docs out of the app source, release ZIP, and GitHub repository.
+- For a future release, sync the app version and service-worker version, update cached assets, preserve backups/migrations, and document the acceptance checks.
+- The user uploads manually to GitHub; do not push or deploy.
+
+## 4.0 — Inventory, carry-over triage, and design map *(source audit done; order/acceptance proposal awaits user review)*
+
+- [x] Audit the current 0.38 build against every carried-over item below; label each `still needed`, `already done`, `superseded`, or `deferred by user` with evidence. See **4.0 audit findings** below.
+- [x] Review the current CPALE/INTEG/Workspace/Personal/Results/Settings flows and the existing Stage 3 audit; update the one-line purpose, overlaps, duplicates, and ownership map for Stage 4.
+- [x] Produce a dependency map for all requested feature groups: topic catalog and TOS mapping; analytics/mastery; planner allocation; INTEG recall; document reader/Gemini; Testbank; sync/OneDrive.
+- [x] Record a decision log with `decided`, `proposed`, and `open` labels. Nothing marked `proposed` or `open` becomes a build requirement until the user confirms it.
+- [~] Draft the feature order and acceptance criteria as per-phase design/launch gates. The proposal is recorded below; user review/agreement is still required before any phase launches.
+
+### 4.0 audit findings (source review of `work/full-build`, version 0.38.0)
+
+This was a source-code/backlog review only. No tests were run and no feature code was changed. The supplied `work/full-build` snapshot does not contain the `tests/` directory referenced by its README, so test coverage cannot be confirmed from this snapshot.
+
+| Carried-over area | 4.0 status | Evidence / outcome |
+|---|---|---|
+| Stage 3.1 analytics date handling | **Implemented; regression evidence still needed.** | `js/sprint2.js` has strict real-date validation; `js/model.js` uses local calendar dates; `js/analytics.js` validates result dates and computes day numbers as UTC date-only values; `js/analytics-view.js` uses `localISO()` for 7/30-day study windows. Existing Stage 3 regression-test task remains open because test files are absent here and tests were not run. |
+| Stage 3.2 analytics leaf drill-down | **Already done.** | Supplied app is labeled 0.38.0; `js/analytics-view.js` includes leaf rows, leaf status and weak-leaf start guidance. |
+| INTEG tracker and current Review flag | **Already done; retain the distinction.** | `js/integ-topics.js` and `js/integ-view.js` provide editable Notes/Theory/Drills phases, confidence, discussed date, weighted score, and the low-confidence/14-day Review reminder. This Review flag is not a dated Recall schedule. |
+| One Workspace Planner and one master Calendar | **Already done at the page level.** | `js/main.js` routes one Workspace Study/Tasks/Calendar, one CPALE Planner, and no Planner or Calendar tab under INTEG. `js/planner-view.js` contains CPALE and INTEG scopes; `js/calendar.js` is the combined calendar. Old standalone INTEG screens must not be rebuilt. |
+| Shared planner allocation | **Partly done; two known gaps remain.** | `js/planner.js` has shared availability/classes, Auto/Manual, CPALE daily/weekly minimums, and shared daily allocation. Sunday still defaults to 2 hours (`DEFAULT_PLAN.hours[0]`) and can be edited, so the user's no-Sunday rule is not enforced. `allocateDay()` reports `integPlannedMin` but its `totalRequestMin`/over-budget result omits saved INTEG minutes; keep this bug in the build backlog. |
+| CPALE syllabus/TOS versus user's notes catalog | **Implemented in 0.39.0.** | `data/topic-catalog.json` supplies the approved flat 198-topic catalog and crosswalk metadata. `js/main.js` labels it Topics; the old CPALE tree is soft-hidden; selectors, ratings, Dashboard/Planner and Analytics consume the catalog topic nodes. Official weights are read-only tags and do not alter mastery. |
+| INTEG Recall scheduler | **Not implemented; still needed.** | No Recall event/history/scheduler exists in the current data model. `buildIntegPlan()` currently selects tracker topics by Review flag then mastery; it has no due dates, fixed Day 1/Day 3 sequence, or recall ratings. |
+| In-app PDF/DOCX reader and Gemini comparison | **Not implemented; still needed.** | `js/links.js` and `js/office-links.js` classify paths and open desktop Office/Edge. The PWA does not read local files, render PDF/DOCX, extract note text, or call Gemini. |
+| Gemini Testbank | **Not implemented; still needs design/service decision.** | No Gemini/Testbank/API integration appears in the supplied app source. Keep Testbank distinct from Recall comparison. |
+| Shared server/device sync | **Not implemented; intentionally last, still open.** | The app is local-first/IndexedDB; no server sync/auth layer appears in this snapshot. Design after feature data models stabilize. |
+| OneDrive/Graph Stage 2 request | **Deferred for user confirmation.** | Not implemented. The newer request is to open/read linked local PDF/DOCX in the PWA; that may replace or narrow the old cloud file-management scope, but this is not yet confirmed. |
+| GitHub wrong-repository/deploy reminder | **Cannot verify from local source; external/user confirmation needed.** | No repository/deployment context is available in this build snapshot. Do not push or deploy. |
+| Prepared INTEG launch-feedback ZIP | **Cannot verify whether uploaded/applied.** | Current `js/integ-view.js` has a CPALE syllabus group dropdown with custom/paste alternatives; the live deployment/ZIP upload state is not observable from the source copy. Ask only if a remaining live issue is reported. |
+
+**Additional evidence for the catalog change:** `js/model.js` currently uses generated IDs (`t:`, `g:`, `n:`) while keeping display `code`/`ref` separately; `js/views.js` also has a chart-block renumber action. The new catalog should use stable Tickmark-prefixed IDs and temporary IDs for topics added in-app. Existing records are test data and do not need to be migrated.
+
+### First-phase design input received
+
+- The user supplied `Notes Reference.xlsx`; a separate copy with subject-prefixed references is available as `outputs/Notes Reference - Subject-prefixed.xlsx`. The original workbook was left unchanged.
+- IDs in the copy use Tickmark's subject codes (`FAR`, `AFAR`, `MAS`, `AUD`, `RFBT`, `TAX`). The source sheets remain `FAR`, `AFAR`, `MS`, `AUDITING`, `RFBT`, `TAXATION`; the import keeps that source-sheet field separately. The copy has 206 prefixed numeric references, including `AUD-1` (originally stored as text), with no duplicate IDs. Lettered section markers remain unprefixed.
+- Subject worksheets expose `Ref` and `Topic / Subtopic / Competency` columns; they do not provide note links or a trusted weight-mapping table. The Overview contains `#REF!` summary formulas, so do not use it to source official weights. Use the official BOA PDF separately for the internal TOS reference.
+- The user confirmed this is the visible Topics catalog; the separate official BOA PDF remains the internal TOS/weight source. The user chose a flat list in workbook order and decided to omit lettered section rows from the app. The reviewed catalog has now been seeded by the 0.39.0 app; legacy CPALE nodes are soft-hidden and no test records are migrated to the new IDs.
+- Workbook inspection found that lettered section markers vary across subjects. The import will ignore them and retain the order of numeric topic rows only.
+
+### Phase 4.1A — Catalog and ID design (launched and implemented in 0.39.0)
+
+**Purpose:** make the user's workbook the single visible CPALE **Topics** list and establish stable topic identity without replacing the internal official TOS reference.
+
+**Draft record model:**
+
+- `catalogId`: Tickmark subject code plus the workbook's original numeric reference, treated as text (examples: `FAR-1000`, `MAS-100`, `AUD-1`, `RFBT-100`). This preserves the numbering and is unique across subjects.
+- `sourceSubject`: the exact workbook sheet/code (`FAR`, `AFAR`, `MS`, `AUDITING`, `RFBT`, `TAXATION`). `appSubject` uses Tickmark's codes (`FAR`, `AFAR`, `MAS`, `AUD`, `RFBT`, `TAX`).
+- `sourceRef`: the original raw reference string from the workbook. Keep the source value separately so the composite ID can be checked and reconstructed.
+- `displayRef`: show the full Tickmark-prefixed ID throughout the app.
+- `title` and `order`: preserve exact text and workbook order in a flat list. Numeric reference rows become topic records; lettered section rows are omitted.
+- `noteLink` and progress/rating metadata are app-owned fields keyed to `catalogId`; they are not source columns in this workbook.
+- `tosMappings`: separate links from a user catalog ID to official TOS sections, with mapping status, official section weight/item count, and source page. For Phase 4.1 tags, the shown percent is the full official TOS section weight, not a share assigned to one note topic; never add repeated tags together. Planner allocation shares, if needed, belong to the later CPALE planner design.
+
+**Draft import and migration behavior:**
+
+1. Parse each sheet by its source sheet code. Preserve all numeric reference rows in their original order as a flat list. Omit lettered section markers; do not infer parent/child relationships.
+2. Show an import preview with the flat order, IDs, missing/duplicate values, and subject-code aliases.
+3. Existing application records are test data and are not migrated. Import preview and validation still block duplicate or malformed catalog IDs.
+4. Generate stable IDs for workbook topics. New in-app topics begin with temporary IDs; when committed to the catalog, Tickmark assigns the next available number in that subject.
+5. Make the imported catalog the source for the Notes/Topics page, topic selectors, Rate, and Analytics labels. Keep official TOS data separate and use only reviewed mappings for read-only weight tags.
+
+**Phase acceptance and implementation:**
+
+- The page is named **Topics**. All six workbook sheets and 198 active topic rows are represented with Tickmark-prefixed IDs, exact source refs/titles, source and app subject codes, and workbook order. The eight numeric headings marked IGNORE stay out of the active list; all 206 source rows remain auditable in the revised crosswalk workbook. Lettered section rows are omitted.
+- [x] The catalog contains 198 active topics with unique, subject-prefixed IDs. Startup validation blocks a catalog with a wrong count, duplicate IDs, missing titles, unsupported subjects, or invalid ID prefixes.
+- [~] The corrected workbook and revised crosswalk were reviewed before launch. The initial catalog is bundled as compact topic metadata; there is no in-app workbook import/preview screen in this release.
+- All topic-facing screens use the same catalog records; test data is not carried forward.
+- [x] The official TOS is not displayed as a competing topic tree. Read-only tags show mapped official section weights separately and the reviewed MERGE/AVERAGE note weight. The weights are not blended into mastery scores.
+
+**0.39.0 implementation record:** `data/topic-catalog.json` contains the 198 reviewed topic records and their crosswalk metadata. `js/db.js` seeds them once, soft-hides the prior CPALE tree, and leaves INTEG records untouched. The user catalog drives Topics, study/assessment selectors, Rate, Dashboard/Planner labels, and Analytics. Temporary in-app topics can receive the next available subject-prefixed number when committed; unmapped additions show no invented weight. Existing CPALE records are not migrated. App and service-worker versions are both 0.39.0, with the new catalog cached offline. JavaScript syntax checks passed; the app test suite was not run.
+
+**Crosswalk decisions applied:** [Tickmark Stage 4.1 TOS Crosswalk - Revised.xlsx](../../outputs/Tickmark%20Stage%204.1%20TOS%20Crosswalk%20-%20Revised.xlsx). The user's edited CSV response was applied to all 206 rows. Eight heading rows marked IGNORE are excluded from the active flat Topics list, leaving 198 active topics. Forty-three exact same-subject matches were auto-accepted; other mappings were confirmed or selected by the user. MERGE uses the sum of the mapped official section weights for topics combined in one lecture note; AVERAGE uses the arithmetic mean where one note maps to multiple TOS sections. The TOS section weights remain separately visible. The user's responses mapped the three former unresolved rows (FAR-840, FAR-850, RFBT-330); none remain unresolved. Restored official PDF page references that Excel had converted to dates.
+
+**Phase status:** launched by the user's “all good” approval after review of the revised workbook. Planner allocation shares and treatment of unmapped/new topics remain for the CPALE planner phase. An in-app workbook import/preview screen remains outside this release; catalog source validation runs at app startup.
+
+### 4.0 current page ownership map
+
+| Area | Current purpose / owner | Stage 4 implication |
+|---|---|---|
+| Workspace — Study | Records actual study sessions and focus time. | Remains the source of logged time. |
+| Workspace — Tasks | One combined CPALE/INTEG/personal task list. | Keep one task store and track filters. |
+| Workspace — Calendar | One calendar for plans, classes, assessments, tasks, personal events, and filters. | Do not add a separate INTEG calendar. |
+| INTEG | Dashboard, grade calculator, topic tracker, results view, and class schedule. | Recall action belongs on topics; schedule/queue belongs in Workspace Planner. |
+| CPALE — Overview | Summary/readiness and recommended next steps. | Should read the same user topic catalog as Analytics/Planner. |
+| CPALE — Syllabus (current label) | Current official-tree topic records, ticks, links, flags, and TOS labels. | Replace with the user's flat Topics catalog; official TOS remains internal. |
+| CPALE — Planner | Builds/saves CPALE work and missed items using availability and existing weights. | Add reviewed crosswalk/85% policy only after workbook mapping and user approval. |
+| Personal | Journal/check-in, mood/energy, and personal events. | Journal and calendar events have separate jobs; event creation may appear in both but uses one data store. |
+| Results — Rate | Fast self-rating input for CPALE topics. | Ensure it uses the same user-owned topic IDs as Topics. |
+| Results — Assessment History | Shared assessment entry/history, with track-specific data. | Keep one assessment store/calculation. |
+| Results — Analytics | CPALE evidence/mastery detail plus INTEG tracker comparison and study time. | Current cross-track rollup matches topics loosely by name; Stage 4 must design explicit topic identity and explain combined vs per-track figures. |
+| Settings / hidden tools / data management | Configuration, assessment types, errors, backup/export/restore. | Preserve user data; avoid adding duplicate sources of truth. |
+
+**Overlap/duplicate outcome:** several old Stage 3 overlaps were already resolved in 0.31 (one planner, one Calendar, one task surface). Calendar “Needs attention” intentionally summarizes both overdue tasks and missed study-plan items, but overdue tasks also appear in Tasks; decide whether the Calendar summary is useful or redundant. Keep Study logging separate from planned blocks. Assessment Types and grade components represent different things (assessment methods versus course grading weights), so do not merge them by default. Settings weekly study goals are targets; Planner hours are daily capacity. The old Rate/Syllabus self-rating duplication is already resolved: the current Syllabus rows expose coverage ticks, links, flags and comments, while Rate owns the 1–10 self-rating. Remaining concrete checks are saved-INTEG-minutes budget validation, hard Sunday availability, Workspace Calendar entry links from INTEG, and Analytics' same-subject combined view/name-based matching.
+
+### Status register for every Stage 4 carry-over
+
+The status applies to the child checklist items under the indicated heading. A feature can be **already done in the source** while its regression checks remain **still needed**. “Deferred” means there is no build authorization/scope yet, not that the idea is deleted.
+
+| Stage 4 checklist area | Status of its child items | Evidence / reason |
+|---|---|---|
+| 4.1 user catalog, IDs, mapping, weight tags, Analytics and import | **Implemented; in-app workbook preview deferred.** | 0.39.0 seeds 198 unique user topics, preserves IDs/order, soft-hides the old CPALE tree, exposes separate TOS tags, and uses the catalog in topic-facing selectors/rating/Analytics. The approved crosswalk was reviewed as a workbook before launch. Runtime validation blocks invalid catalog data; this release has no workbook upload/preview UI. |
+| 4.2 Recall action, queue, attempt/rating history and schedule | **Still needed** | Existing 14-day/low-confidence flag is not a recall schedule; no Recall model or UI exists. |
+| 4.3 PDF/DOCX reader, file access/storage, Gemini data flow/security | **Still needed** | Current local links hand files to desktop apps; source has no in-PWA reader or Gemini integration. |
+| 4.4 Workspace planner | **Mixed: already done and still needed** | One Planner, Auto/Manual, daily/weekly CPALE minimums, class subtraction and editable plans exist. Sunday enforcement, over-budget accounting for saved INTEG items, Recall ordering/urgent behavior, and final Analytics/INTEG allocation decisions remain open. |
+| 4.5 Analytics dates and historical behavior | **Implementation present; regression verification still needed** | Relevant pure logic is in `js/sprint2.js`, `js/model.js` and `js/analytics.js`; no test folder is present in this copy and tests were not run. |
+| 4.5 architecture separation | **Partly present; refactor decision open** | Recommendation functions are in `js/reco.js`; assessments share stores; Workspace owns Planner/Calendar. The old INTEG view still contains unexposed calendar/planner code, and degree of “thin views” is not a release blocker until reviewed. |
+| 4.5 duplicate concepts | **Partly resolved; Calendar recovery summary remains to decide** | Rate/Syllabus input duplication is gone; goals and availability, and assessment method versus grade weights are distinct. Calendar recovery repeats overdue-task context as a summary; decide if that is acceptable. |
+| 4.5 Testbank | **Still needed if user retains scope** | No Gemini/Testbank code in source; model/service/file types and key handling are undecided. |
+| 4.5 shared sync | **Deferred; still needed only if retained** | No server/auth/sync in build; Stage 3 placed this last after app features stabilize. |
+| 4.5 legacy OneDrive | **Deferred for user confirmation** | Not present. The newer local-doc reader may supersede part of it; old Graph scope requires an explicit decision. |
+| 4.5 GitHub repository/deployment reminder | **Deferred pending user/repository context** | Cannot establish intended repo or deployment state from this local source snapshot. |
+| 4.5 launch-feedback patch status | **Partly present in source; external upload status unknown** | The CPALE-group topic picker is in the tracker source; whether the separate patch was uploaded cannot be observed. |
+| 4.5 historical items marked for closure | **Verified done, superseded, or closed as non-actionable** | Details and source references are recorded directly in the “Items to close” checklist below; no feature should be rebuilt from these old boxes. |
+| 4.6 per-phase design/launch gate | **Still needed before each phase launch** | Each phase needs its own reviewed design, acceptance criteria, and explicit user approval; later phases may remain in design. |
+
+### 4.0 dependency map
+
+```text
+Corrected workbook
+  -> validate Tickmark-prefixed IDs and flat workbook order
+  -> build user-topic / official-TOS crosswalk
+  -> finalize visible catalog and import validation
+  -> topic-based Analytics and official-weight tags
+  -> confirm 85%/15% rule
+  -> CPALE planner priority integration
+
+Current INTEG tracker + Workspace time rules
+  -> decide Recall scheduling / mastery relationship
+  -> design PDF/DOCX file access, reader, source references
+  -> secure Gemini comparison flow (explicit Compare only)
+  -> Recall queue in the existing INTEG planner
+
+Stable catalog, planner, Recall and document data models
+  -> optional shared server/device sync (last)
+
+Testbank: separate user-facing feature; may reuse the approved secure Gemini service,
+but must not be treated as Recall or block the catalog/Recall design.
+
+Legacy OneDrive: scope decision first; retain only if it solves a need not met by
+the approved local-file/accessible-URL reader.
+```
+
+### 4.0 decision log
+
+- **Decided:** `Notes Reference.xlsx` is the visible Topics catalog. Preserve its topic titles, subject segregation, numbering, and workbook order in a flat list. Show full Tickmark-prefixed IDs throughout the app.
+- **Decided:** Numeric references use Tickmark subject prefixes and must be unique across subjects (for example, `FAR-1000`, `MAS-100`, `AUD-1`, `RFBT-100`). Preserve the original sheet code separately (`MS`, `AUDITING`, `TAXATION`) and map it to the app subject (`MAS`, `AUD`, `TAX`). Do not key records on a bare number/title.
+- **Decided:** Keep official BOA TOS data internal; show the user's catalog throughout topic-facing UI. Official weight may appear as a small read-only tag where mapping is sound.
+- **Decided:** Recall remains separate from the INTEG Notes/Theory/Drills ticks, existing Review reminder, quiz score, and Testbank.
+- **Decided:** First Recall checkpoints are fixed at Day 1 and Day 3 after the initial attempt; no Sunday study; missed Recall stays due and does not count as a failure; the user may manually pick an urgent topic.
+- **Decided:** Design and launch one phase at a time. Each phase needs its own reviewed design and explicit launch approval; later phases may remain undesigned.
+- **Decided for Phase 4.1:** Generate temporary IDs for in-app additions; page selectors, ratings, Analytics labels, and catalog update are in scope. Existing app records are test data and do not need migration. In Analytics, use the simple unweighted average for subject mastery.
+- **Decided for official-weight display:** Show weight tags on topics. Label each percentage as the official TOS section weight, not as that individual note's share; show separate weights for multiple mapped sections and never combine them. Auto-accept exact same-subject matches; review proposed partial/split/moved/uncertain matches. Topics with unresolved mappings say `Mapping needed`; do not invent a numeric weight.
+- **Proposed:** Use 85% of CPALE planning time for official-TOS-weighted allocation, with a flexible 15% pool for weakness, recent errors, and manual urgency. The estimate motivating 85% describes perceived syllabus alignment; this time-allocation translation still needs user confirmation.
+- **Proposed:** Plan and launch each phase in dependency order: catalog/ID migration and crosswalk; Analytics; CPALE planner; PDF/DOCX reader; INTEG Recall and Gemini; separately scoped Testbank; sync last. Each phase gets its own design review and launch approval.
+- **Open:** Review of the official TOS crosswalk; 15% pool scope and cross-subject normalization; Recall intervals after Day 3; file-handle/storage/OCR/backup choices; Gemini model/secure endpoint/cost controls; OneDrive scope; Testbank scope; server-sync choice; deployment status.
+
+### 4.0 proposed feature order and design acceptance criteria
+
+This is a **proposal for user review**, not blanket build authorization. Design, review, and launch each phase separately in this dependency order:
+
+1. **Topic IDs, catalog, crosswalk, and import.** Accept when every workbook topic retains its visible subject, number, title, and order in a flat list; composite IDs are unique; import issues are reviewable; test data is not carried forward; official-section tags are accurate and never represented as topic shares; unmatched topics stay visible and usable with no invented weight.
+2. **Analytics model and display.** Accept when all topic-facing Analytics uses the same user catalog and stable IDs; mastery is based on recorded evidence and remains separate from TOS weight; CPALE and INTEG views are not silently conflated; any combined figure states its formula; legacy date/time behavior has regression coverage.
+3. **CPALE planner weight policy.** Accept when the final user-approved 85% interpretation and flexible share are explicit; cross-subject weights are normalized from confirmed official item totals; a topic's need/mastery and official relevance affect priority transparently; manual urgent work and unmapped topics have defined behavior.
+4. **Shared planner and budget fixes.** Accept when classes are removed from study capacity, CPALE daily/weekly minimum shortfalls are visible, Auto/Manual requests are honored or warned without silently overwriting them, Sunday produces no study block, saved CPALE and INTEG minutes are both counted, and work is not double-booked.
+5. **PDF/DOCX reader.** Accept when selected/supported PDF and DOCX notes can be viewed inside the PWA; unsupported, scanned, inaccessible, or oversized documents have clear handling; source/page/heading can be tied to a topic; user files remain outside source/ZIP/GitHub; storage and backup choices are visible and controllable.
+6. **INTEG Recall and Gemini compare.** Accept when the fixed Day 1/Day 3 sequence, approved adaptive intervals, Sunday rollover, missed-day handling, urgent override, and separate ratings/history work as designed; no Recall marks Notes complete or counts as a quiz; document text is sent only after explicit Compare and only for the selected relevant passage; secrets stay server-side.
+7. **Testbank (if retained).** Accept when supported test files can be sorted/tagged, quizzes can be generated by topic/mix/subject, a standalone HTML quiz can be exported, and the provider/key flow is secure. It remains separate from Recall.
+8. **Shared sync (last, if retained).** Accept when the user can authenticate privately, local offline work still functions, sync retries safely, same-record conflicts are explained/resolved, and backups/HTTPS/cost/pause behavior are specified.
+
+For every approved feature, the final design must also name affected screens/data stores, migration/backup impact, accessibility/error states, and a user-visible completion check. Regression tests are a later verification step; none were run during this audit.
+
+## 4.1 — User topic catalog and internal official CPALE TOS reference
+
+### User decisions to preserve
+
+- The user's topic list, numbering, segregation, and order are the visible source for note/topic names in the app. The official BOA syllabus/TOS remains an internal reference and is not presented as a second topic tree.
+- The visible navigation label is **Topics**; it shows the user's flat catalog, never the official syllabus tree. Show full prefixed Tickmark IDs throughout. Keep the INTEG tracker phase called `Notes` meaning “I wrote/made notes”; do not change that checkbox to mean reading or recall.
+- Keep the user's note numbering, including when a topic is arranged under a different official TOS section/subject. The received catalog is `Notes Reference.xlsx`; do not infer hierarchy from its lettered section markers.
+- Stable IDs use Tickmark subject codes (`FAR`, `AFAR`, `MAS`, `AUD`, `RFBT`, `TAX`; examples `FAR-1000`, `MAS-100`, `AUD-1`, `RFBT-100`). Keep workbook source sheet codes separate (`MS`→`MAS`, `AUDITING`→`AUD`, `TAXATION`→`TAX`). Do not key records on a bare number or title.
+- The user's topic list drives the Notes/Topics view, linked notes, topic selectors/dropdowns, ratings, and Analytics labels/grouping. The official TOS hierarchy and codes stay behind the scenes.
+- Display official TOS relevance as a small read-only weight tag where mapping is clear. Indicate partial, split, unmapped, or moved mappings without exposing the hidden official tree.
+- The user's estimate that the exam follows the official syllabus roughly 60–80% of the time motivated an 85% setting. This is an estimate of syllabus alignment, not a claim that a topic has an 85% chance of appearing.
+
+### Design work and proposed model (not implementation approval)
+
+- [x] The reviewed prefixed workbook is the visible flat Topics catalog. The bundled catalog preserves all 198 active IDs, subjects, titles and workbook order; app startup rejects duplicate IDs, missing titles, unsupported subjects, invalid prefixes, or a wrong row count.
+- [x] Prepare and apply the reviewable crosswalk from each user topic to official PDF TOS sections, section weights, item counts, source pages, and user responses. Revised workbook is in `outputs/Tickmark Stage 4.1 TOS Crosswalk - Revised.xlsx`; eight IGNORE headings are excluded from the active list, and no mapping remains unresolved.
+- [x] Phase 4.1 tags show official-section weights separately, plus the reviewed MERGE sum or AVERAGE result for a note where applicable. Planner allocation shares and treatment of unmapped/new topics remain in the later CPALE planner phase.
+- [ ] Confirm the source/version of the official TOS table and validate its per-subject totals and item counts. Store it separately from the user's editable catalog; updates to one must not overwrite the other.
+- [x] Official TOS weights appear as read-only tags on Topics and Analytics; separate mapped sections retain separate tags and section context. No second editable syllabus page.
+- [x] Mastery remains a topic-level result from tracked evidence. Official weights remain separate and do not inflate or deflate the Analytics score.
+- [ ] Proposed planner interpretation of 85%: allocate an 85% syllabus-guided share using official section weights (and subject exam item counts for cross-subject normalization); leave 15% as a flexible pool for weak mastery, recent quiz errors, and manually urgent topics. Review and approve this behavior before building. Do not simply multiply every official weight by 0.85, since that preserves the same ranking and leaves the remaining share undefined.
+- [ ] Decide whether the 15% flexible pool is shared globally or within each subject, how it is allocated among unmatched topics, and how manual urgent overrides affect the rest of a day's plan.
+- [x] Analytics displays the user's flat topic names and IDs with mastery and official-weight references side by side. CPALE subject mastery uses the decided simple unweighted average of scored topics; TOS weights do not double-count split mappings.
+- [~] Existing app data is test data and is not migrated to new IDs. The reviewed workbook served as the pre-launch review; app startup validates bundled catalog data. No workbook upload/preview screen was added.
+- [x] Official mappings are separate metadata and do not replace or renumber user entries when the syllabus places a topic elsewhere.
+
+## 4.2 — INTEG active recall and review scheduling
+
+**Scope carried forward:** INTEG topics first. Recall is separate from the existing Notes/Theory/Drills tracker and from the Gemini Testbank.
+
+- [ ] Add a Recall action to each INTEG topic and a due-Recall queue in the Workspace INTEG planner. The queue is a suggestion; a user may start a recall for any topic, including an urgent quiz topic.
+- [ ] Recall starts with a free-response prompt. Do not reveal reference notes before the user submits the attempt.
+- [ ] After submission, let the user inspect the linked reference document in the PWA and explicitly request Gemini comparison. Feedback should identify supported points, key omissions, inaccurate claims, and source page/heading when available.
+- [ ] Capture the user's separate rating: `Forgot`, `Partly remembered`, `Got it`. Keep attempt, rating, timestamp, source reference, and schedule metadata separate from Notes/Theory/Drills ticks.
+- [ ] Preserve the fixed early schedule: first recall Day 0, next due Day 1, next due Day 3. After the Day 3 checkpoint, the app may select later intervals using recall rating and current tracker/Analytics mastery.
+- [ ] Do not study on Sunday. A due date on Sunday rolls to Monday. A missed recall remains overdue and moves to the top of the next study day's queue; missing a day is not a failed answer and does not advance the interval.
+- [ ] Allow a manually selected urgent topic to take the current INTEG study block. Keep displaced recalls overdue; do not mark them done or add a second hour budget.
+- [ ] Decide the post-Day-3 interval ladder/formula; how each rating changes it; whether a low rating at Day 1 or Day 3 creates an extra retry; how mastery affects intervals; and how intervals are bounded near exams.
+- [ ] Decide whether recall data is initially only for scheduling/display or later contributes to Analytics mastery. It must not count as a quiz score or silently alter existing mastery.
+- [ ] Preserve the existing Review flag (low confidence or 14+ days idle) as a reminder distinct from scheduled Recall.
+
+## 4.3 — In-app PDF/DOCX reading and Gemini comparison
+
+- [ ] Design the supported input flows: explicit local-file selection/import or supported granted file handle; accessible URL where the browser can read it. A pasted Windows path alone is not file access.
+- [ ] Keep source documents outside the app bundle and GitHub. Decide whether the browser reopens the original file each time or optionally keeps an opt-in local copy in IndexedDB; show storage use and provide deletion if copies are supported.
+- [ ] Design in-app PDF and DOCX viewing so users do not need to open Office/PDF apps. Decide how document links associate with a user topic and how page/heading references are stored.
+- [ ] Assess PDF.js and a DOCX reader such as Mammoth as candidates, not locked choices. Define CORS/auth failures and fallback to local selection. Decide separately whether scanned/image-only PDFs need OCR.
+- [ ] By default, opening a document does not send it to an AI provider. On explicit Compare, send only the selected topic's relevant extracted passages and the submitted recall, and show which source was compared.
+- [ ] Decide file size/type limits, large-document extraction behavior, offline behavior, deletion, backup/restore behavior, and whether any optional local copy is included in export. Do not silently bloat existing JSON backups with note files.
+- [ ] Gemini is the intended provider for comparison. Reuse the existing secure service/proxy where practical; never put an API key in public PWA code, a client ZIP, or GitHub. Confirm model, endpoint/hosting, privacy copy, rate/cost limits, and failure behavior before building.
+
+## 4.4 — One Workspace Planner, shared time pool, CPALE and INTEG priorities
+
+- [ ] Audit the 0.37 planner implementation against current user rules before changing it. Keep one Workspace Planner with CPALE and INTEG views; do not recreate duplicate INTEG planner/calendar tabs.
+- [ ] Verify the INTEG context links back to the single Workspace master Calendar where needed. Do not restore a separate INTEG calendar.
+- [ ] Preserve one shared availability pool: subtract fixed INTEG class hours first. INTEG is planned before CPALE, and CPALE receives the remaining time subject to its minimums. Keep classes separate from study minutes.
+- [ ] Preserve per-day Auto/Manual controls, manual per-day hours, CPALE daily and weekly minimums, transparent infeasible-minimum reporting, and clear over-budget warnings. Include edited saved plan minutes in budget validation; silent overbooking is not allowed.
+- [ ] Sunday has zero study availability for this user. Confirm default/override behavior and how Sunday deadlines or recall due dates roll forward.
+- [ ] INTEG priority uses the agreed order: manually chosen urgent quiz topic; overdue/due Recall; tracker weakness; quiz/result evidence; saved subject order as tie-breaker. A manual override uses existing INTEG time and does not complete displaced work.
+- [ ] Recall blocks consume the existing INTEG allocation. No double counting in plans or study-time totals.
+- [ ] Resolve the existing open question about how INTEG hours appear in Analytics: show as INTEG study time, with a combined total available separately; do not mislabel them as CPALE study.
+- [ ] Define whether non-manual INTEG allocation is a fixed weekly amount, percentage of remaining free time, or deadline/need-based. Reconcile with the user's latest shared-time rules before implementation.
+- [ ] Define how CPALE topic weights, the proposed 85/15 rule, mastery gap, and manual urgency combine into the CPALE schedule. Keep the calculation understandable and inspectable.
+- [ ] Verify the planner's over-budget warning counts edited saved INTEG minutes as well as requests and CPALE minutes; this was a known Stage 3 edge case.
+
+## 4.5 — Carry-over engineering and product work (triage before scheduling)
+
+These items remain in the Stage 3 record. Stage 4 must verify current status and decide whether each is still wanted before any build.
+
+### Analytics and architecture
+
+- [ ] Add regression coverage for strict date handling and local-time study windows (Stage 3.1 D/E), including impossible dates, leap years, imported/restored records, and UTC+8 boundaries.
+- [ ] Verify preserved Analytics behavior: weights, decay, half-life, thresholds, accuracy, unanswered handling, recent performance, velocity, consistency, retention, calibration, error share, aggregation, and dashboard. Convert confirmed requirements into future acceptance checks.
+- [ ] Review the three recorded architecture goals: `reco.js` owns recommendation priority; assessment storage/calculation is shared with INTEG Results as a filtered presentation; views stay thin while shared engines own calculations. Decide whether and when to refactor.
+- [ ] Re-audit duplicate concepts: Calendar recovery vs Tasks overdue; Settings goals vs planner availability; Rate vs topic-tracker rating; assessment types vs grade components. Keep only changes still needed after inspecting 0.38.
+
+### Testbank, sync, and legacy OneDrive request
+
+- [ ] Revisit the unfinished Gemini Testbank flow: upload a test file, sort/tag questions, generate quizzes by topic/mix/subject, and export a standalone HTML quiz. Confirm file types, model, secure key handling, service decision, and relationship to Active Recall; keep the two features separate.
+- [ ] Revisit the Stage 3.9 shared-data/server plan last, after feature designs: select backend; choose private login/device access; keep IndexedDB offline; specify push/pull/retry, multi-device conflict rules, HTTPS, automatic backups, cost/free-tier limits, and pause policy. Google Calendar auto-sync remains a later separate feature.
+- [ ] Stage 2 had an unfinished client-side OneDrive/Graph integration request. Verify whether it is still wanted and whether it is superseded by the new local-file reader. If retained, its original requested scope was: MSAL browser UMD via CDN using OAuth PKCE without a client secret; redirect login for standalone PWA windows; configurable client ID and origin/path redirect URI for localhost/GitHub Pages; `User.Read` plus a choice of `Files.ReadWrite` or `Files.ReadWrite.AppFolder`; Graph list/upload/download helpers; service-worker NetworkOnly handling for Microsoft identity and Graph; sign-in/out, file list, upload and download UI; README Entra redirect-URI setup. Still-open choices were app-folder vs full-drive access and personal vs work/school Microsoft account. Do not build it unless the user confirms scope and access needs.
+
+### Deployment / release follow-up
+
+- [ ] Verify the Stage 3 reminder about the wrong GitHub repo: confirm the intended repository with the user, inspect current deployment status, and resolve the upload/CI issue only if it is still present. Never push or deploy without the user's instruction.
+- [ ] Verify whether the previously prepared INTEG launch-feedback patch (`css/integ.css`, `js/integ-view.js`) was uploaded/applied; revise only if the user reports a remaining issue.
+
+### Items to close as complete or superseded after verification
+
+- [x] Confirm old Stage 3.10 Phase 1 checklist requirements are already present in 0.33 (track-aware topics, editor, Notes/Theory/Drills, discussed date, confidence, weighted mastery, coverage, review flag); close stale unchecked copies rather than rebuilding. Evidence: `js/integ-topics.js`, `js/integ-view.js`, and Stage 3's shipped-in-0.33 record.
+- [x] Confirm the old Stage 3.8.0 page-by-page audit is fulfilled by `STAGE3_AUDIT.md` and the 0.31 navigation cleanup; carry forward only concrete remaining decisions. Evidence: audit exists; current `js/main.js` has the post-cleanup navigation.
+- [x] Close stale Stage 3 open questions against the shipped app and newer user decisions: Tickmark name/tagline; Analytics sequencing; which calendar facts/planner links matter; INTEG calendar/hour rules; and the TOS spreadsheet's inconsistent total rows. Record only questions that are genuinely still open. Outcome: Tickmark branding and v0.38 Analytics sequence are present; one combined Calendar exists; current planner rules are carried into 4.4; the old spreadsheet totals are superseded as the mapping source by the official PDF plus user's corrected workbook. Calendar entry links from INTEG and planner details remain open in 4.4.
+- [x] Confirm personal events, one master calendar, and one Workspace planner shipped in 0.31; the old unchecked 3.6 personal-events line should not be treated as new work. Evidence: `js/calendar.js`, `js/views.js`, and active routes in `js/main.js`.
+- [x] Review the old 3.8.5 FAR-only TOS tree proposal against the broader user-catalog design in 4.1; the newer design supersedes the old one-tree/FAR-only scope.
+- [x] Resolve or close the vague Stage 3 item “Other recommended features after review” using the current audit; do not invent features from that placeholder. Outcome: closed as non-actionable; user can add concrete requests later.
+- [x] Confirm the Stage 2 coursework interview/task is superseded by the shipped INTEG tracker. Evidence: tracker UI/source and Stage 3's shipped-in-0.33 record.
+
+## 4.6 — Per-phase design and launch gate
+
+- [ ] For the phase being launched, all relevant carry-over dependencies are classified and the phase scope is explicit.
+- [ ] For the phase being launched, design, affected screens/data, migration/backup, error states, privacy, and acceptance criteria are complete.
+- [ ] Inputs and mappings needed by that phase are validated; ambiguity pauses migration/launch until resolved.
+- [ ] The user reviews and explicitly approves the design and launch of this phase. Do not change feature code before that approval.
+- [ ] After launch, verify that phase against its acceptance criteria and update the backlog before launching the next dependent phase.
+- [ ] Later Stage 4 phases may remain undesigned while an approved earlier phase launches; approval is phase-specific, not blanket approval for the whole stage.
+
+## Decisions and pending inputs
+
+- **Decided:** `Notes Reference.xlsx` is the visible user-owned notes/topic catalog, despite its title. The separate BOA PDF is the internal official TOS/weight reference.
+- **Received:** subject-prefixed copy created from `Notes Reference.xlsx`; source workbook is unchanged. User confirmed **Topics**, Tickmark subject prefixes, flat list, full IDs throughout, temporary IDs for in-app additions, Analytics' simple subject average, and that current app data is test data not requiring migration.
+- **Decided:** Hide all lettered section rows; use the crosswalk workflow above. The user approved auto-accepting clear one-to-one same-subject matches and reviewing partial/split/moved/ambiguous matches; show separate official section weights when a topic maps to multiple TOS sections.
+- **Received/applied:** user-edited CSV responses. IGNORE marks headings excluded from Topics; MERGE sums section weights for two topics in one lecture note; AVERAGE takes the arithmetic mean when one note maps to multiple TOS sections. The revised workbook records all 206 decisions, with 198 active topics and no unresolved mappings.
+- **Completed:** user approved the revised workbook and launched Phase 4.1 with “all good”; 0.39.0 implements the catalog and crosswalk tags.
+- **Proposed, needs user review:** 85% of CPALE planning follows official weights; remaining 15% is adaptive/manual flexibility.
+- **Open:** review of exact/partial/moved/unmatched official mappings and shares; cross-subject normalization.
+- **Open:** recall interval algorithm after the fixed Day 1 and Day 3 reviews, including rating effects and exam-date bounds.
+- **Open:** file access and optional local storage model; supported URL/auth behavior; OCR; source references; backup behavior.
+- **Open:** Gemini model, secure endpoint/hosting, cost controls, and reuse of the existing service.
+- **Open:** non-manual INTEG allocation and final cross-track Analytics presentation.
+- **Open:** status and scope of Testbank, shared sync, OneDrive integration, architecture cleanup, and GitHub deployment follow-up.
+

@@ -1,11 +1,13 @@
 // Pure backup/CSV/reminder logic (no DOM or IndexedDB) so it can be tested in Node.
-export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan'];
+import { isDate } from './sprint2.js';
+import { trackLabel } from './track.js';
+export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan', 'integ', 'coursework', 'classes', 'tasks'];
 const KEY = { meta: 'key', settings: 'key' };
 export function validateBackup(text, curVersion) {
   const out = { ok: false, errors: [], warnings: [], counts: {}, stores: {}, info: {} };
   let o;
   try { o = JSON.parse(text); } catch (e) { out.errors.push('The file is not valid JSON.'); return out; }
-  if (!o || typeof o !== 'object' || Array.isArray(o) || o.app !== 'cpale-tracker') { out.errors.push('This is not a CPALE Tracker backup file.'); return out; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.app !== 'cpale-tracker') { out.errors.push('This is not a Tickmark backup file.'); return out; }
   const mv = Array.isArray(o.meta) ? o.meta.find(m => m && m.key === 'schemaVersion') : null;
   const sv = Number(o.schemaVersion ?? (mv ? mv.value : 1));
   if (!Number.isFinite(sv) || sv < 1) { out.errors.push('The backup has no valid schema version.'); return out; }
@@ -24,6 +26,19 @@ export function validateBackup(text, curVersion) {
     out.stores[n] = good;
   }
   if (out.errors.length) return out;
+  // An imported assessment with an impossible date would poison every score, so it is skipped with a warning.
+  const badDates = out.stores.assessments.filter(a => !isDate(a.date));
+  if (badDates.length) {
+    out.warnings.push(`${badDates.length} assessment(s) with an invalid date will be skipped.`);
+    const bad = new Set(badDates.map(a => a.id));
+    out.stores.assessments = out.stores.assessments.filter(a => !bad.has(a.id));
+  }
+  const badSessions = out.stores.sessions.filter(s => !isDate(s.date));
+  if (badSessions.length) {
+    out.warnings.push(`${badSessions.length} study session(s) with an invalid date will be skipped.`);
+    const bad = new Set(badSessions.map(s => s.id));
+    out.stores.sessions = out.stores.sessions.filter(s => !bad.has(s.id));
+  }
   const rids = new Set(out.stores.rounds.map(r => r.id)), aids = new Set(out.stores.assessments.map(r => r.id));
   const sc = out.stores.screenings.filter(s => rids.has(s.roundId));
   if (sc.length < out.stores.screenings.length) { out.warnings.push(`${out.stores.screenings.length - sc.length} screening record(s) without a round will be skipped.`); out.stores.screenings = sc; }
@@ -69,13 +84,13 @@ export function assessmentCsv(assessments, rowsAll, nodes, types, cats) {
     const mk = Object.entries(a.errorCounts || {}).map(([k, n]) => `${(cats.find(c => c.id === k) || { name: '(removed category)' }).name}: ${n}`).join('; ');
     for (const r of by.get(a.id) || []) {
       const g = N.get(r.groupId) || {}, t = N.get(g.parent) || {}, att = r.mode === 'count' ? r.total - (r.unanswered || 0) : null;
-      rows.push([a.name, ty, a.subject, a.date, a.time || '', `${a.attemptKind} #${a.attemptNo}`, a.minutes, a.difficulty || '', a.expected, t.name || '', g.name || '(removed subtopic)', r.mode,
+      rows.push([a.name, ty, a.subject, trackLabel(a.track), a.date, a.time || '', `${a.attemptKind} #${a.attemptNo}`, a.minutes, a.difficulty || '', a.expected, t.name || '', g.name || '(removed subtopic)', r.mode,
         r.mode === 'count' ? r.correct : null, r.mode === 'count' ? (r.unanswered || 0) : null, r.mode === 'count' ? r.total : null,
         r.mode === 'count' ? r1(100 * r.correct / r.total) : r.pct, att > 0 ? r1(100 * r.correct / att) : null, mk, a.notes || '', a.correctiveAction || '']);
     }
   }
   rows.sort((a, b) => String(a[3]).localeCompare(String(b[3])) || String(a[0]).localeCompare(String(b[0])));
-  return toCsv(['Assessment', 'Type', 'Subject', 'Date', 'Time', 'Attempt', 'Minutes', 'Difficulty', 'Expected %', 'Topic', 'Subtopic', 'Entry mode', 'Correct', 'Unanswered', 'Total', 'Score %', 'Accuracy %', 'Mistakes (whole assessment)', 'Notes', 'Corrective action'], rows);
+  return toCsv(['Assessment', 'Type', 'Subject', 'Track', 'Date', 'Time', 'Attempt', 'Minutes', 'Difficulty', 'Expected %', 'Topic', 'Subtopic', 'Entry mode', 'Correct', 'Unanswered', 'Total', 'Score %', 'Accuracy %', 'Mistakes (whole assessment)', 'Notes', 'Corrective action'], rows);
 }
 export const daysSince = (iso, now) => (now - new Date(iso)) / 864e5;
 export function reminderDue(lastBackupAt, createdAt, days, now = new Date()) {
@@ -86,6 +101,6 @@ export function reminderDue(lastBackupAt, createdAt, days, now = new Date()) {
 export function sessionsCsv(sessions, nodes) {
   const N = new Map(nodes.map(n => [n.id, n]));
   const rows = sessions.filter(s => !s.removedAt).sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt)))
-    .map(s => [s.date, s.subject, s.minutes, s.activity, (N.get(s.gid) || {}).name || '', s.note || '']);
-  return toCsv(['Date', 'Subject', 'Minutes', 'Activity', 'Subtopic', 'Note'], rows);
+    .map(s => [s.date, trackLabel(s.track), s.subject, s.minutes, s.activity, (N.get(s.gid) || {}).name || '', s.note || '']);
+  return toCsv(['Date', 'Track', 'Subject', 'Minutes', 'Activity', 'Subtopic', 'Note'], rows);
 }

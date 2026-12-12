@@ -1,9 +1,9 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
-import { DEFAULT_PLAN } from './planner.js';
-import { syllabusNodes, applyBlockCodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
+import { DEFAULT_PLAN, normPlanCfg } from './planner.js';
+import { catalogNodes, applyBlockCodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
-const NAME = 'cpale-tracker', VERSION = 5;
+const NAME = 'cpale-tracker', VERSION = 8;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
 // upgrade) and an upgrade over an older database both stay safe: creating an existing store throws
@@ -19,14 +19,20 @@ const MIGRATIONS = { 1: db => {
 2: db => { for (const n of ['subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows']) mk(db, n); },
 3: db => { for (const n of ['rounds', 'screenings']) mk(db, n); },
 4: db => { for (const n of ['assessments', 'assessmentRows']) mk(db, n); },
-5: db => { for (const n of ['sessions', 'plan']) mk(db, n); } };
+5: db => { for (const n of ['sessions', 'plan']) mk(db, n); },
+// Phase 3.5: Integ grade rules, coursework pipeline and weekly classes. Structure only.
+6: db => { for (const n of ['integ', 'coursework', 'classes']) mk(db, n); },
+// Phase 3.5 Release B: one shared task list for the to-do page, calendar and planner.
+7: db => { mk(db, 'tasks'); },
+// One index for assessment rows, so a save or purge reads only that assessment's rows.
+8: (db, tx) => { const s = tx.objectStore('assessmentRows'); if (!s.indexNames.contains('assessmentId')) s.createIndex('assessmentId', 'assessmentId', { unique: false }); } };
 let db;
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);
 export async function init() {
   db = await new Promise((res, rej) => {
     const r = indexedDB.open(NAME, VERSION);
-    r.onupgradeneeded = e => { for (let v = e.oldVersion + 1; v <= e.newVersion; v++) MIGRATIONS[v](r.result); };
+    r.onupgradeneeded = e => { for (let v = e.oldVersion + 1; v <= e.newVersion; v++) MIGRATIONS[v](r.result, r.transaction); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     r.onblocked = () => rej(new Error('Database blocked by another open tab'));
   });
@@ -44,7 +50,7 @@ export const putMany = (n, arr) => new Promise((res, rej) => {
   arr.forEach(v => s.put(v)); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error);
 });
 export const analyticsCfg = async () => ({ ...DEFAULT_ANALYTICS, ...((await get('settings', 'analytics')) || {}) });
-export const planCfg = async () => ({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
+export const planCfg = async () => normPlanCfg({ ...DEFAULT_PLAN, ...((await get('settings', 'plan')) || {}) });
 export const screenCfg = async () => ({ ...DEFAULT_SCREEN, ...((await get('settings', 'screening')) || {}) });
 export const blocksCfg = async () => normBlocks(((await get('settings', 'blocks')) || {}).value);
 export const goalsCfg = async () => ((await get('settings', 'goals')) || {}).value || {};
@@ -55,12 +61,18 @@ const twoStores = (fn) => new Promise((res, rej) => {
   fn(t.objectStore('assessments'), t.objectStore('assessmentRows'));
   t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error);
 });
+// Read only the rows for one assessment through the assessmentId index (schema 8).
+const rowsByAssessment = id => new Promise((res, rej) => {
+  const r = st('assessmentRows').index('assessmentId').getAll(id);
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+export const rowsForAssessment = rowsByAssessment;
 export async function saveAssessment(a, rows) {
-  const old = (await all('assessmentRows')).filter(r => r.assessmentId === a.id);
+  const old = await rowsByAssessment(a.id);
   await twoStores((sa, sr) => { old.forEach(r => sr.delete(r.id)); sa.put(a); rows.forEach(r => sr.put(r)); });
 }
 export async function purgeAssessment(id) {
-  const old = (await all('assessmentRows')).filter(r => r.assessmentId === id);
+  const old = await rowsByAssessment(id);
   await twoStores((sa, sr) => { old.forEach(r => sr.delete(r.id)); sa.delete(id); });
 }
 // One-time, idempotent seed of FAR + subjects + flags (deterministic ids; never touches progress).
@@ -72,7 +84,7 @@ export async function seed() {
     await putMany('flags', DEFAULT_FLAGS);
     await put('meta', { key: 'seeded2', value: new Date().toISOString() });
   }
-  await seedSyllabi();
+  await seedTopicCatalog();
   await numberCodes();
 }
 // One-time move of the sheet's numbers ("3.0", "2.1") to chart-of-accounts blocks (3000, 3100).
@@ -81,21 +93,26 @@ export async function seed() {
 async function numberCodes() {
   if (await get('meta', 'numbered1')) return;
   try {
-    const nodes = await all('nodes'), changed = applyBlockCodes(nodes);
+    // Block codes belong to the CPALE tree only. INTEG topics keep their own names.
+    const nodes = await all('nodes'), changed = applyBlockCodes(nodes.filter(n => n.track !== 'integ'));
     if (changed.length) await putMany('nodes', changed);
     await put('meta', { key: 'numbered1', value: new Date().toISOString() });
   } catch (e) { await logError(e, 'numbering'); }
 }
-// Separate flag, so a profile seeded before the syllabi existed still gets them on next load.
-// Nodes go in by deterministic id, so a second run changes nothing, and ticks live in their own
-// store, so no existing progress is touched. Reset clears both flags, so a fresh start re-seeds.
-async function seedSyllabi() {
-  if (await get('meta', 'seeded3')) return;
-  const data = await (await fetch('data/syllabi.json')).json();
-  const nodes = [];
-  for (const s of SEED_SYLLABI) if (data.subjects[s]) nodes.push(...syllabusNodes(s, data.subjects[s]));
-  await putMany('nodes', nodes);
-  await put('meta', { key: 'seeded3', value: new Date().toISOString() });
+// Stage 4.1: use the reviewed Notes Reference crosswalk as the visible CPALE catalog. Existing
+// CPALE rows are test data: soft-hide that old tree, preserve unrelated INTEG nodes, and seed the
+// flat catalog with stable IDs. Progress and assessment stores are not migrated to different IDs.
+async function seedTopicCatalog() {
+  if (await get('meta', 'seededCatalog41')) return;
+  const items = await (await fetch('data/topic-catalog.json')).json();
+  if (!Array.isArray(items) || items.length !== 198) throw new Error('The reviewed topic catalog must contain 198 active topics.');
+  const ids = items.map(x => String(x.id || ''));
+  if (new Set(ids).size !== ids.length || items.some(x => !SUBJECTS.includes(x.subject) || !x.title || !String(x.id).startsWith(x.subject + '-')))
+    throw new Error('The reviewed topic catalog has missing, duplicated, or invalid subject-prefixed IDs.');
+  const now = new Date().toISOString();
+  const old = (await all('nodes')).filter(n => n.track !== 'integ' && !n.removedAt).map(n => ({ ...n, removedAt: now, removedBy: 'stage4.1-catalog' }));
+  await putMany('nodes', [...old, ...catalogNodes(items)]);
+  await put('meta', { key: 'seededCatalog41', value: now });
 }
 export const clear = n => req(st(n, 'readwrite').clear());
 export async function logError(e, ctx = '') {

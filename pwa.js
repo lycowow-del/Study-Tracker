@@ -7,7 +7,7 @@ export async function registerPwa() {
   if (!secure()) return;
   const hadController = !!navigator.serviceWorker.controller;
   let reg;
-  try { reg = await navigator.serviceWorker.register('./sw.js'); } catch (e) { console.error('Service worker registration failed', e); return; }
+  try { reg = await navigator.serviceWorker.register('./sw.js?v=' + APP_VERSION); } catch (e) { console.error('Service worker registration failed', e); return; }
   const show = w => {
     if (document.getElementById('upd')) return;
     const bar = h('div', { id: 'upd', class: 'banner', style: 'top:56px' }, 'A new version is ready.',

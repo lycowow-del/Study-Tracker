@@ -1,5 +1,6 @@
 // Pure functions (no DOM/IndexedDB) so they can be tested in Node.
 import { chapterCode, childCode, nodeCode } from './syllabus-edit.js';
+import { isDate } from './sprint2.js';
 export const COUNTED = new Set(['Core', 'Visitor', 'Gap']); // Optional and Reserved are shown but not counted
 export const SUBJECTS = ['FAR', 'AFAR', 'RFBT', 'TAX', 'AUD', 'MAS'];
 export const DEFAULT_FLAGS = [
@@ -49,6 +50,28 @@ export function syllabusNodes(subject, spec) {
   });
   return out;
 }
+// The reviewed Notes Reference catalog is a flat list. Each entry is represented internally as a
+// screening group plus one leaf so the existing ratings, assessment and planner logic all share
+// the same stable catalog ID without displaying a second hierarchy.
+export function catalogNodes(items) {
+  const out = [];
+  for (const subject of SUBJECTS) {
+    const rows = items.filter(x => x.subject === subject).sort((a, b) => a.sourceRow - b.sourceRow);
+    if (!rows.length) continue;
+    const rootId = `t:${subject}:notes`;
+    out.push({ id: rootId, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null });
+    rows.forEach((r, i) => {
+      const group = `g:${subject}:catalog:${r.id}`;
+      const meta = { catalogId: r.id, sourceSheet: r.sourceSheet, sourceRow: r.sourceRow, tosSections: r.tosSections,
+        sectionWeights: r.sectionWeights, weightHandling: r.weightHandling, topicWeight: r.topicWeight, pdfPages: r.pdfPages,
+        mappingDecision: r.mappingDecision };
+      out.push({ id: group, subject, kind: 'group', parent: rootId, code: r.id, name: r.title, order: i, status: '', tags: '', note: '', removedAt: null, ...meta });
+      out.push({ id: r.id, subject, kind: 'file', parent: group, code: r.id, ref: '', name: r.title, tos: r.topicWeight,
+        order: 0, status: 'Core', tags: '', note: '', removedAt: null, ...meta });
+    });
+  }
+  return out;
+}
 export function kidsOf(nodes) {
   const m = new Map();
   for (const n of nodes) {
@@ -92,16 +115,19 @@ export function progress(items, isDone) {
   return { done, total: c.length, pct: c.length ? Math.round(100 * done / c.length) : 0 };
 }
 export function daysLeft(date, now = new Date()) {
-  if (!date) return null;
+  if (!isDate(String(date || ''))) return null;
   const t = new Date(date + 'T00:00:00'), n = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((t - n) / 864e5);
 }
 
 // ---- Package 3: screening ----
 export const DEFAULT_SCREEN = { weakBelow: 85, strongFrom: 92, minQ: 10 };
+// One tree holds CPALE and INTEG topics. A row without a track is CPALE, so old data stays valid.
+export const nodeTrack = n => (n && n.track === 'integ' ? 'integ' : 'cpale');
+export const nodesFor = (nodes, subject, track = 'cpale') => nodes.filter(n => n.subject === subject && nodeTrack(n) === track);
 // Subtopic groups that hold at least one counted file (Core/Visitor/Gap), in syllabus order.
-export function screenGroups(nodes, subject) {
-  const kids = kidsOf(nodes.filter(n => n.subject === subject)), out = [];
+export function screenGroups(nodes, subject, track = 'cpale') {
+  const kids = kidsOf(nodes.filter(n => n.subject === subject && nodeTrack(n) === track)), out = [];
   for (const t of kids.get('root:' + subject) || []) for (const g of kids.get(t.id) || []) {
     if (g.kind !== 'group') continue;
     const files = filesUnder(g.id, kids).filter(f => COUNTED.has(f.status));
@@ -171,8 +197,8 @@ export function overall(rows) {
 }
 export function validateAssessment(d, rows, ec) {
   if (!String(d.name || '').trim()) return { ok: false, msg: 'Enter a name.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return { ok: false, msg: 'Enter a valid date.' };
-  if (!rows.length) return { ok: false, msg: 'Add at least one subtopic to the breakdown.' };
+  if (!isDate(d.date)) return { ok: false, msg: 'Enter a valid date.' };
+  if (!rows.length && !d.scheduled) return { ok: false, msg: 'Add at least one subtopic to the breakdown, or mark it as scheduled.' };
   if (new Set(rows.map(r => r.groupId)).size !== rows.length) return { ok: false, msg: 'A subtopic appears twice.' };
   const m = String(d.minutes ?? '').trim(); if (m !== '' && !(Number(m) >= 0)) return { ok: false, msg: 'Minutes must be a number of 0 or more.' };
   const e = String(d.expected ?? '').trim(); if (e !== '' && !(Number(e) >= 0 && Number(e) <= 100)) return { ok: false, msg: 'Expected score must be between 0 and 100.' };
@@ -199,7 +225,7 @@ export const todayNum = (now = new Date()) => Math.floor(Date.parse(localISO(now
 const LEGACY_CODE = /^\d{1,2}(\.\d{1,2})?$/;
 export function applyBlockCodes(nodes, { force = false } = {}) {
   const kids = kidsOf(nodes), changed = [];
-  const ok = n => force || !n.code || LEGACY_CODE.test(String(n.code));
+  const ok = n => !n.catalogId && (force || !n.code || LEGACY_CODE.test(String(n.code)));
   const put = (n, code) => {
     if (!n || String(n.code || '') === code) return;
     if (!ok(n)) return;
@@ -229,7 +255,7 @@ export function selfRollup(nodes, prog) {
     const v = Number(p && p.self);
     if (!(Number.isInteger(v) && v >= 1 && v <= 10)) continue;
     const gid = groupOf(p.id), a = agg.get(gid) || { n: 0, sum: 0, avg: null, updatedAt: '' };
-    a.n++; a.sum += v; a.avg = Math.round((a.sum / a.n) * 10) / 10;
+    a.n++; a.sum += v; a.avg = a.sum / a.n;
     if (String(p.updatedAt || '') > a.updatedAt) a.updatedAt = String(p.updatedAt || '');
     agg.set(gid, a);
   }

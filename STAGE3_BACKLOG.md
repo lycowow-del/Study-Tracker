@@ -1,5 +1,7 @@
 # Tickmark — Stage 3 Backlog
 
+> **Archived planning record:** Stage 4 is now the active backlog. Carry-forward items and current designs are tracked in [STAGE4_BACKLOG.md](STAGE4_BACKLOG.md). The rest of this file is retained for history and traceability.
+
 Source: "3rd development stage" plan. Stage 2 is complete through Sprint 7 (v0.16.0).
 Status legend: `[x]` done, `[ ]` pending, `[~]` in progress.
 
@@ -347,3 +349,89 @@ Definition of done for each release: versions synced, `sw.js` assets updated, sm
 - Integ tracker: shared calendar and study-hour rules (interview).
 - Testbank: Gemini API key saved as a project secret; confirm the model and file types.
 - OneDrive (from Stage 2): app folder vs full drive; personal vs work/school account.
+
+---
+
+## Proposed design (2026-12-11): Workspace INTEG Planner, Active Recall, and in-app notes
+
+**Status: planning only. Do not implement until the user explicitly asks to build.** This section records the decisions and preliminary design discussed with the user so a different builder/model can continue consistently. Items marked "open" are not settled; do not silently choose a behavior for them.
+
+### Existing behavior and boundaries
+
+- The INTEG tracker is already in Phase 3.10. Its default phase weights are Notes 20%, Theory 30%, Drills 50%; weights can be changed per subject and the phase score is normalized by the sum of the configured weights.
+- `subjectMastery()` is the simple average of that subject's topic phase scores. The INTEG-page Study Plan uses tracker mastery when topics exist, falls back to the arithmetic average of logged INTEG result percentages when there are no tracker topics, and selects unfinished topics by review flag and then lower tracker score.
+- The Workspace Planner's separate INTEG plan currently ranks subjects by the arithmetic average of logged INTEG assessment percentages only. It does not currently use INTEG tracker phase scores, topic-level weaknesses, or a spaced-recall due schedule. Subjects without results retain the user's saved subject order.
+- The existing tracker "Review" flag (low confidence or idle for 14+ days) is a reminder, not a spaced-repetition schedule. Keep it distinct from the new dated Recall queue.
+- Phase 3.7 Testbank is for importing/question sorting and generating quizzes. Active Recall compares the user's free-response with their own notes; do not treat these as the same feature or duplicate Testbank work.
+- The existing Notes phase means "I wrote/made notes." It must not be changed to mean "I read notes," "I recalled this," or "Gemini checked this." Recall history is separate from Notes/Theory/Drills ticks.
+
+### Phase 3.11 - Consolidate the INTEG Planner in Workspace
+
+**Goal:** Keep one INTEG plan surface, under Workspace Planner -> INTEG plan. Use it as the shared place for INTEG study blocks and future Recall blocks. Remove or redirect the duplicate planner controls inside the INTEG page after preserving its tracker and any saved plan items/settings.
+
+#### Shared time allocation (preserve and close the known edge case)
+
+- Keep one shared daily time pool: available study hours minus fixed INTEG class hours within the class term.
+- Keep the existing CPALE protection: default editable CPALE floor is 1 hour/day and 5 hours/week. In Auto mode, protect the daily floor and weekly target first, reduce the INTEG request if needed, then assign remaining free time to CPALE. Report honestly when classes/availability make the weekly target impossible.
+- In Manual mode, read the user's per-day CPALE and INTEG requests, cap actual targets to free hours, and show an explicit over-budget warning with trim choices. Do not silently rewrite the user's requests.
+- Fix validation so the warning and targets include actual uncompleted saved plan-item minutes after the user edits them, including INTEG items. Current allocation exposes `integPlannedMin`, but its over-budget check is based on the INTEG request; an edited saved INTEG item can exceed the request without being included in that check.
+- Recall blocks consume minutes from the existing INTEG allocation. Do not add a second Recall hour budget or double-book time.
+- User does not study Sundays. Set Sunday study availability to 0 for this user's plan and do not generate study/Recall blocks on Sunday. If a Recall becomes due on Sunday, move it to Monday. Existing default plan availability currently has 2 hours on Sunday; do not assume the current app already enforces the user's rest day.
+
+#### INTEG priority and topic selection (preliminary rule)
+
+1. A topic the user manually pins/chooses for an urgent quiz (for example, a quiz tomorrow) can override automatic ordering. This choice uses the same INTEG minutes; it does not mark any skipped due Recall complete.
+2. Otherwise, schedule overdue Recall topics first, oldest due date first, then Recall topics due today. If several are due on the same date, use lower tracker mastery as the tie-breaker.
+3. Fill remaining INTEG minutes with the topics needing the most work according to current tracker mastery: lower weighted phase score first. Keep per-topic Notes/Theory/Drills weights and per-subject settings; do not invent a new phase-weight system.
+4. Use recorded INTEG quiz/result evidence and topic-linked mistakes as secondary evidence/tie-breakers when tracker scores are close. If a subject has no tracker topics, fall back to its logged INTEG result average. Preserve the user's configured subject order as the final tie-breaker.
+5. A missed Recall remains overdue; it is not a failed answer and does not advance its interval. Recompute its next due date only after the user completes a Recall and rates it.
+
+The exact numeric blend between tracker mastery and quiz results is **open**. The current recommendation is a transparent priority order rather than an arbitrary combined percentage: user-pinned urgent topic, due Recall, tracker weakness, quiz evidence, saved order.
+
+### Phase 3.12 - INTEG Active Recall and in-app notes reader
+
+**Scope:** INTEG topics first. Keep the feature local-first where possible and separate it from CPALE until the user requests expansion.
+
+#### Recall session flow
+
+- Add a Recall action to each INTEG topic and a due-Recall list in the Workspace Planner's INTEG view. The list is a reminder/queue, not a lock: the user can start Recall for any topic, including one needed for a quiz tomorrow.
+- On start, show the topic and a free-response box. Do not expose the reference notes before the user submits their answer; this is the attempt from memory.
+- After submission, show the associated source document in the PWA and offer Gemini comparison. Feedback should distinguish supported/correct points, important omissions, and inaccurate claims, and point back to the relevant source page/heading when possible.
+- Ask the user to rate the attempt: **Forgot**, **Partly remembered**, or **Got it**. Save the attempt, rating, source reference and date separately from the Notes/Theory/Drills phase ticks.
+- Do not turn Recall completion into a Notes tick. Do not treat a Gemini similarity score as a CPALE/INTEG quiz score or silently modify the user's existing mastery data. Whether Recall evidence later contributes to Analytics mastery is an open decision; initially use it only for Recall scheduling and display it separately.
+
+#### Fixed start and adaptive intervals
+
+- Interpret the user's fixed start as: first Recall on Day 0, next due on Day 1, next due on Day 3 (calendar-day targets: Day 0 -> Day 1 -> Day 3). Keep these first two due checkpoints fixed; do not let mastery change them.
+- After the Day 3 Recall, let the app choose the next interval (for example 7 days, then longer/shorter as appropriate) using both the user's rating and current tracker/Analytics mastery. The interval is calculated from the actual completed Recall date, not from a missed due date.
+- Do not schedule Recall on Sunday. A due date on Sunday moves to Monday. If a due Recall is missed, leave it overdue and put it at the top of the next study day's queue; missing a day is not equivalent to rating "Forgot."
+- A manual urgent-topic choice can take the current INTEG block. Keep any due Recall overdue for the next available study day rather than marking it done or deleting it.
+- **Open:** exact post-Day-3 interval ladder/formula; how Forgot/Partly remembered/Got it alter the interval after Day 3; and whether a Forgot/Partly rating during the fixed Day 1 or Day 3 checkpoints creates an extra early retry. Do not change the fixed Day 1/Day 3 checkpoints without the user's decision.
+
+#### Document access, in-app display and storage
+
+- The app should display supported PDF and DOCX notes inside the PWA rather than opening Microsoft Office. Let the user attach either an accessible document URL or a local file. A pasted local path string by itself does not grant a browser app permission to read the file; require an explicit file selection/import or a supported granted file handle. For remote URLs, handle CORS/authentication failures clearly and offer local file selection as a fallback.
+- Do not bundle the user's notes into the app source, app ZIP, or GitHub repository. Keep reader code in the build and note documents in a separate user-owned local library/source.
+- Candidate browser implementation: PDF.js for PDF display/text extraction and a DOCX-to-HTML/text reader such as Mammoth.js. This is a preliminary technology choice, not a lock. Scanned/image-only PDFs require OCR; make that limitation clear or treat OCR as a separate later scope.
+- For AI comparison, extract relevant text in the browser and send only the selected topic's relevant notes text plus the user's submitted response when they press Compare. Do not upload the whole document by default. Opening/reading the document alone should not send its content to Gemini.
+- Storing a copy in browser IndexedDB is optional, separate from the app build, and uses browser/device storage approximately in proportion to imported file sizes. Offer file removal and a visible storage estimate if copies are supported. Decide whether source files are included in backup/export; do not silently add large note blobs to the existing JSON backup.
+- **Open:** choose between reselecting/granting access to the original local file and opt-in local import for reliable offline use; decide how topic-to-document/page references are stored; decide OCR scope; determine what survives backup/restore.
+
+#### Gemini connection and privacy
+
+- Gemini is the intended comparison provider. The browser should send only the submitted answer and relevant extracted source passages, after explicit user action, and show which source was used.
+- Do not place a Gemini API key in public client-side PWA code or a GitHub ZIP. Use a server-side secret through the project's existing Gemini service/proxy or decide on a small backend for this feature. Reuse a single Gemini integration with Testbank where practical; do not create a second exposed client key.
+- **Open:** select/confirm the Gemini model, secure endpoint/hosting and cost limits. If no secure endpoint is available, document the limitation rather than embedding a secret in the PWA.
+
+### Patch already prepared (not yet confirmed uploaded/deployed)
+
+- The launch-feedback patch `integ-launch-feedback-patch.zip` contains only `css/integ.css` and `js/integ-view.js`: widen/clarify phase-weight controls and add a CPALE-syllabus group dropdown for adding INTEG topics, while retaining custom and paste entry. Do not rebuild these changes unless the user reports the patch was not applied or asks for revisions.
+
+### Acceptance checklist for the future build
+
+- Workspace contains one consistent INTEG plan; tracker topics/mastery, quiz evidence, Recall due dates, Sunday rest and manual urgent-topic override follow the rules above.
+- Daily actual plan minutes plus classes never exceed the configured available hours without an explicit warning; edited saved items are included in the check. CPALE minimum/weekly shortfall behavior remains visible and accurate.
+- Day 0/Day 1/Day 3 Recall sequence, post-Day-3 adaptive interval, Sunday rollover, missed-day backlog and manual override each have explicit model tests.
+- Notes/Theory/Drills ticks and the meaning of Notes are unchanged by Recall.
+- PDF/DOCX display works in-app; original files are not bundled in the source ZIP; Gemini receives no document content before Compare and only receives the intended relevant text plus response. API secrets are not in the client bundle.
+- Preserve existing user data and provide migration/backup behavior for any new Recall metadata or optional document library before release.

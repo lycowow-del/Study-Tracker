@@ -2,8 +2,8 @@ import { h, toast, report, hint } from './ui.js';
 import { classifyLink, copyText } from './links.js';
 import { nodeCode, nodeTitle, nextCode, nextChildCode, movedOrders, validateNode } from './syllabus-edit.js';
 import * as db from './db.js';
-import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO, applyBlockCodes, selfRollup } from './model.js';
-import { activeBlock, daysTo, validateBlocks, tosLabel } from './sprint2.js';
+import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder, daysLeft, localISO, applyBlockCodes, selfRollup, nodeTrack } from './model.js';
+import { activeBlock, daysTo, validateBlocks, tosLabel, isDate } from './sprint2.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
 import { pwaPanel } from './pwa.js';
 const STATUSES = ['Core', 'Optional', 'Visitor', 'Gap', 'Reserved'];
@@ -11,13 +11,133 @@ const bar = p => h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` })
 const ask = (m, d = '') => { const v = prompt(m, d); return v && v.trim() ? v.trim() : null; };
 let curSubj = 'FAR';
 export const getSubj = () => curSubj;
-export const setSubj = s => { curSubj = s; };
+const MOODS = [[1, '😞', 'Low'], [2, '🙁', 'Down'], [3, '😐', 'Okay'], [4, '🙂', 'Good'], [5, '😄', 'Great']];
+const moodEmoji = value => (MOODS.find(x => x[0] === value) || [])[1] || '·';
+const moodWord = value => (MOODS.find(x => x[0] === value) || [])[2] || '';
+const ENERGY = [[1, 'Drained'], [2, 'Low'], [3, 'Okay'], [4, 'Good'], [5, 'Charged']];
+const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+export async function personal(root) {
+  const S = { date: localISO(), mood: null, energy: null, text: '', editId: '', range: 14, q: '', refocus: false, evTitle: '', evDate: localISO(), evTime: '', evNotes: '', evEdit: '' };
+  let entries = [], events = [], sessions = [];
+  const load = async () => {
+    const rec = (await db.get('settings', 'journal')) || {}; entries = Array.isArray(rec.entries) ? rec.entries : [];
+    const ev = (await db.get('settings', 'personalEvents')) || {}; events = Array.isArray(ev.items) ? ev.items.filter(x => x && isDate(String(x.date || ''))) : [];
+    sessions = (await db.all('sessions')).filter(s => !s.removedAt);
+  };
+  const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
+  const saveJournal = list => db.put('settings', { key: 'journal', entries: list });
+  const saveEvents = list => db.put('settings', { key: 'personalEvents', items: list });
+  const picker = (label, options, get, set) => {
+    const btns = options.map(([v, l]) => {
+      const b = h('button', { type: 'button', class: 'pick' + (get() === v ? ' on' : ''), 'aria-pressed': String(get() === v), title: l, onclick: () => { set(get() === v ? null : v); btns.forEach(x => { const on = get() === x._v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }); } }, label(v, l));
+      b._v = v; return b;
+    });
+    return h('div', { class: 'pick-row' }, ...btns);
+  };
+  const draw = () => {
+    // ---- check-in: mood and energy in one tap each, text optional ----
+    const date = h('input', { type: 'date', value: S.date, 'aria-label': 'Check-in date' });
+    date.addEventListener('change', () => { S.date = date.value; });
+    const text = h('textarea', { rows: 3, placeholder: 'Optional: what happened today? What do you want to remember?', 'aria-label': 'Journal entry' }, S.text);
+    text.addEventListener('input', () => { S.text = text.value; });
+    const reset = () => { S.editId = ''; S.mood = null; S.energy = null; S.text = ''; S.date = localISO(); };
+    const save = () => {
+      const body = S.text.trim();
+      if (!isDate(S.date)) { toast('Enter a valid check-in date.', 'err'); return; }
+      if (S.mood == null && !body) { toast('Pick a mood or write something.', 'err'); return; }
+      const now = new Date().toISOString();
+      run(async () => {
+        if (S.editId) await saveJournal(entries.map(x => (x.id === S.editId ? { ...x, date: S.date, mood: S.mood, energy: S.energy, text: body, updatedAt: now } : x)));
+        else await saveJournal([{ id: 'j' + Date.now().toString(36), date: S.date, mood: S.mood, energy: S.energy, text: body, createdAt: now }, ...entries]);
+        reset();
+      }, 'save journal entry');
+    };
+    const checkin = h('section', { class: 'panel' },
+      h('h2', {}, S.editId ? 'Edit check-in' : 'Daily check-in'),
+      h('div', { class: 'journal-form' }, h('label', {}, 'Date', date)),
+      h('div', { class: 'ci-label' }, 'Mood'), picker((v, l) => `${moodEmoji(v)} ${l}`, MOODS.map(([v, , l]) => [v, l]), () => S.mood, v => { S.mood = v; }),
+      h('div', { class: 'ci-label' }, 'Energy (optional)'), picker((v, l) => `${v} ${l}`, ENERGY, () => S.energy, v => { S.energy = v; }),
+      h('div', { class: 'ci-label' }, 'Note (optional)'), text,
+      h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: save }, S.editId ? 'Update check-in' : '+ Save check-in'), S.editId ? h('button', { onclick: () => { reset(); draw(); } }, 'Cancel') : null));
 
-export async function dashboard(root) {
-  root.append(h('h1', {}, 'Command Center'), h('p', { class: 'mut' }, 'Placeholder panels. Real indicators arrive in later packages.'));
-  const ph = [['Study hours', 7], ['Assessment performance', 4], ['Weakest topics', 6], ['Deadlines and countdown', 7]];
-  root.append(h('div', { class: 'grid' }, ph.map(([n, p]) => h('div', { class: 'panel ph' }, h('h2', {}, n), `Placeholder: Package ${p}`))));
+    // ---- rhythm: mood, energy and study minutes per day, side by side ----
+    const mins = new Map(); for (const s of sessions) mins.set(s.date, (mins.get(s.date) || 0) + (Number(s.minutes) || 0));
+    const latest = iso => entries.filter(e => e.date === iso).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const days = []; for (let i = S.range - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(localISO(d)); }
+    const rows = days.map(iso => { const l = latest(iso), m = (l.find(e => e.mood != null) || {}).mood ?? null, en = (l.find(e => e.energy != null) || {}).energy ?? null; return { iso, mood: m, energy: en, min: mins.get(iso) || 0 }; });
+    const maxMin = Math.max(60, ...rows.map(r => r.min));
+    const moods = rows.filter(r => r.mood != null).map(r => r.mood), energies = rows.filter(r => r.energy != null).map(r => r.energy);
+    const low = rows.filter(r => r.mood != null && r.mood <= 2), rest = rows.filter(r => r.mood != null && r.mood >= 3);
+    const insight = low.length >= 3 && rest.length >= 3 ? `On your ${low.length} low-mood days you studied ${Math.round(avg(low.map(r => r.min)))} min on average, against ${Math.round(avg(rest.map(r => r.min)))} min on the other ${rest.length}. A small sample, so read it as a hint, not a cause.` : '';
+    const grid = h('div', { class: 'rhy' }, ...rows.map(r => h('div', { class: 'rhy-d', title: `${r.iso}${r.mood ? ' · mood ' + moodWord(r.mood) : ''}${r.energy ? ' · energy ' + r.energy + '/5' : ''} · ${r.min} min studied` },
+      h('span', { class: 'rhy-date' }, r.iso.slice(8)),
+      h('b', { class: 'rhy-cell' + (r.mood ? ' mood-' + r.mood : '') }, r.mood ? moodEmoji(r.mood) : '·'),
+      h('span', { class: 'rhy-en' }, r.energy != null ? String(r.energy) : '·'),
+      h('div', { class: 'rhy-bar' }, h('i', { style: `height:${Math.round(100 * r.min / maxMin)}%` })),
+      h('span', { class: 'rhy-min' }, r.min ? String(r.min) : ''))));
+    const rangeBtn = n => h('button', { class: S.range === n ? 'on' : '', onclick: () => { S.range = n; draw(); } }, n + ' days');
+    const rhythm = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('div', { class: 'hrow1', style: 'margin:0 0 6px' }, h('h2', { style: 'margin:0' }, 'Mood, energy and study'), h('div', { class: 'tool', style: 'margin:0 0 0 auto' }, rangeBtn(14), rangeBtn(30))),
+      grid,
+      h('p', { class: 'mut', style: 'margin:6px 0 0' }, 'Per day: mood, energy (1 to 5), then a bar for minutes studied from the Study log. A dot means no check-in.'),
+      h('div', { class: 'mut', style: 'margin-top:4px' }, `Average mood ${moods.length ? avg(moods).toFixed(1) + '/5' : '–'} · energy ${energies.length ? avg(energies).toFixed(1) + '/5' : '–'} · ${Math.round(avg(rows.map(r => r.min)))} min studied per day · ${moods.length} of ${rows.length} days checked in.`),
+      insight ? h('div', { class: 'mut', style: 'margin-top:4px' }, insight) : null);
+
+    // ---- events: upcoming first, past folded, editable ----
+    const evTitle = h('input', { type: 'text', placeholder: 'Event title', value: S.evTitle, 'aria-label': 'Personal event title' });
+    evTitle.addEventListener('input', () => { S.evTitle = evTitle.value; });
+    const evDate = h('input', { type: 'date', value: S.evDate, 'aria-label': 'Personal event date' });
+    evDate.addEventListener('change', () => { S.evDate = evDate.value; });
+    const evTime = h('input', { type: 'time', value: S.evTime, 'aria-label': 'Personal event time' });
+    evTime.addEventListener('change', () => { S.evTime = evTime.value; });
+    const evNotes = h('input', { type: 'text', placeholder: 'Notes (optional)', value: S.evNotes, 'aria-label': 'Personal event notes' });
+    evNotes.addEventListener('input', () => { S.evNotes = evNotes.value; });
+    const resetEv = () => { S.evTitle = ''; S.evNotes = ''; S.evTime = ''; S.evEdit = ''; S.evDate = localISO(); };
+    const addEvent = () => {
+      const title = S.evTitle.trim();
+      if (!title) { toast('Give the event a title.', 'err'); return; }
+      if (!isDate(S.evDate)) { toast('Enter a valid event date.', 'err'); return; }
+      run(async () => {
+        if (S.evEdit) await saveEvents(events.map(x => (x.id === S.evEdit ? { ...x, title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim() } : x)));
+        else await saveEvents([...events, { id: 'e' + Date.now().toString(36), title, date: S.evDate, time: S.evTime, notes: S.evNotes.trim(), createdAt: new Date().toISOString() }]);
+        resetEv();
+      }, 'save personal event');
+    };
+    evTitle.addEventListener('keydown', e => { if (e.key === 'Enter') addEvent(); });
+    const today = localISO(), when = d => (d === today ? 'Today' : d === localISO(new Date(Date.now() + 864e5)) ? 'Tomorrow' : d);
+    const byDate = (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time));
+    const upcoming = events.filter(e => e.date >= today).sort(byDate), past = events.filter(e => e.date < today).sort((a, b) => byDate(b, a));
+    const evRow = e => h('div', { class: 'personal-event' }, h('b', {}, e.title), h('span', { class: 'mut' }, `${when(e.date)}${e.time ? ' · ' + e.time : ''}${e.notes ? ' · ' + e.notes : ''}`),
+      h('button', { 'aria-label': 'Edit event ' + e.title, onclick: () => { Object.assign(S, { evEdit: e.id, evTitle: e.title, evDate: e.date, evTime: e.time || '', evNotes: e.notes || '' }); draw(); } }, 'Edit'),
+      h('button', { 'aria-label': 'Remove event ' + e.title, onclick: () => { if (confirm(`Remove "${e.title}"?`)) run(() => saveEvents(events.filter(x => x.id !== e.id)), 'delete personal event'); } }, '×'));
+    const evPanel = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('h2', {}, `Personal events (${upcoming.length} upcoming)`),
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'These events show on the Calendar under the Personal filter.'),
+      h('div', { class: 'task-form' }, evTitle, evDate, evTime, evNotes, h('button', { class: S.evEdit ? 'btn-primary' : '', onclick: addEvent }, S.evEdit ? 'Update event' : '+ Add event'), S.evEdit ? h('button', { onclick: () => { resetEv(); draw(); } }, 'Cancel') : null),
+      upcoming.length ? upcoming.map(evRow) : h('p', { class: 'mut' }, 'Nothing upcoming. Add an event above.'),
+      past.length ? h('details', { class: 'more', style: 'margin-top:8px' }, h('summary', {}, `Past events (${past.length})`), past.map(evRow)) : null);
+
+    // ---- journal: searchable, with previews and edit ----
+    const q = S.q.trim().toLowerCase();
+    const list = [...entries].filter(e => !q || (e.text || '').toLowerCase().includes(q) || e.date.includes(q)).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const search = h('input', { type: 'search', placeholder: 'Search entries', value: S.q, 'aria-label': 'Search journal', style: 'max-width:240px' });
+    search.addEventListener('input', () => { S.q = search.value; S.refocus = true; draw(); });
+    if (S.refocus) { S.refocus = false; queueMicrotask(() => { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }); }
+    const jPanel = h('section', { class: 'panel', style: 'margin-top:10px' },
+      h('div', { class: 'hrow1', style: 'margin:0 0 6px' }, h('h2', { style: 'margin:0' }, `Journal (${list.length}${q ? ' found' : ''})`), h('div', { style: 'margin-left:auto' }, search)),
+      list.length ? list.map(e => h('details', { class: 'journal-entry' },
+        h('summary', {}, h('b', {}, e.date), e.mood ? h('span', { class: 'mood-chip mood-' + e.mood, title: moodWord(e.mood) }, moodEmoji(e.mood)) : null,
+          e.energy ? h('span', { class: 'mood-chip', title: 'Energy ' + e.energy + '/5' }, '⚡ ' + e.energy) : null,
+          h('span', { class: 'mut jprev' }, (e.text || '').replace(/\s+/g, ' ').slice(0, 90) || 'Check-in only')),
+        e.text ? h('p', {}, e.text) : null,
+        h('div', { class: 'tool', style: 'margin:0' }, h('button', { onclick: () => { Object.assign(S, { editId: e.id, date: e.date, mood: e.mood ?? null, energy: e.energy ?? null, text: e.text || '' }); draw(); scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Edit'),
+          h('button', { onclick: () => { if (confirm('Delete this entry?')) run(() => saveJournal(entries.filter(x => x.id !== e.id)), 'delete journal entry'); } }, 'Delete'))))
+        : h('p', { class: 'mut' }, q ? 'No entry matches your search.' : 'No entries yet. Save your first check-in above.'));
+    root.replaceChildren(h('h1', {}, 'Personal'), h('p', { class: 'mut' }, 'A daily check-in, your own events and a journal. It stays on this device.'), checkin, rhythm, evPanel, jPanel);
+  };
+  try { await load(); draw(); } catch (e) { report(e, 'personal'); }
 }
+export const setSubj = s => { curSubj = s; };
 
 export async function syllabus(root) {
   const param = k => { const m = location.hash.match(new RegExp('[?&]' + k + '=([^&]*)')); return m ? decodeURIComponent(m[1]) : ''; };
@@ -27,7 +147,8 @@ export async function syllabus(root) {
   const S = { subj: curSubj, filter: 'all', flag: '', reserved: !!wantFocus, open: new Set(), edit: '', add: null, hl: wantFocus };
   let nodes, rec, subs, flags, blocks;
   const load = async () => {
-    nodes = await db.all('nodes'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
+    // This page is the CPALE syllabus. INTEG topics live in the same store but stay on their own tab.
+    nodes = (await db.all('nodes')).filter(n => nodeTrack(n) === 'cpale'); subs = await db.all('subjects'); flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
     blocks = await db.blocksCfg();
     rec = Object.fromEntries((await db.all('progress')).map(r => [r.id, r]));
   };
@@ -67,7 +188,7 @@ export async function syllabus(root) {
       parsed = parseSheet(ta.value);
       const nodes = S.nodes || []; // not loaded here; re-fetch
       db.all('nodes').then(all => {
-        const cur = all.filter(n => n.subject === subjSel.value && !n.removedAt);
+        const cur = all.filter(n => n.subject === subjSel.value && nodeTrack(n) === 'cpale' && !n.removedAt);
         const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
         const leafFiles = files.filter(f => !files.some(x => x.parent === f.id));
         const byG = new Map(groups.map(g => [g.code, g]));
@@ -96,10 +217,10 @@ export async function syllabus(root) {
       const subject = subjSel.value;
       if (!confirm(`Apply this import to ${subject}? Removed items are hidden, not deleted, and ticks are kept on matched codes.`)) return;
       const all = await db.all('nodes');
-      const topic = all.find(n => n.kind === 'topic' && n.subject === subject) || { id: `t:${subject}:tos`, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null };
+      const topic = all.find(n => n.kind === 'topic' && n.subject === subject && nodeTrack(n) === 'cpale') || { id: `t:${subject}:tos`, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null };
       const now = new Date().toISOString();
       await db.put('nodes', { ...topic, updatedAt: now });
-      const cur = all.filter(n => n.subject === subject && !n.removedAt);
+      const cur = all.filter(n => n.subject === subject && nodeTrack(n) === 'cpale' && !n.removedAt);
       const groups = cur.filter(n => n.kind === 'group'), files = cur.filter(n => n.kind === 'file');
       const byG = new Map(groups.map(g => [g.code, g]));
       const findG = code => byG.get(code) || groups.find(g => g.ref === code);
@@ -133,7 +254,6 @@ export async function syllabus(root) {
     ta.addEventListener('input', () => { /* parse on demand */ });
     return box;
   }
-  root.append(importPanel(S.subj));
   const base = id => rec[id] || { id, done: false, link: '', comment: '', flags: [] };
   const saveRec = (id, patch) => run(() => db.put('progress', { ...base(id), ...patch, updatedAt: new Date().toISOString() }), 'save progress');
   const saveQuiet = (id, patch) => { rec[id] = { ...base(id), ...patch, updatedAt: new Date().toISOString() }; return db.put('progress', rec[id]).catch(e => report(e, 'save comment')); };
@@ -188,13 +308,15 @@ export async function syllabus(root) {
     const msg = n.kind === 'file' ? `Remove "${nodeTitle(n)}"?` : `Remove "${nodeTitle(n)}" with ${fs.length} file(s) (${t} ticked)?`;
     if (confirm(msg + ' You can restore it from Settings > Recently removed.')) run(() => db.putMany('nodes', markRemoved(nodes, n.id, new Date().toISOString())), 'remove');
   };
-  // Clickable notes links. Local paths cannot be opened by a browser, so they get Copy instead of Open.
+  // Clickable notes links. Office paths open the desktop app; other local paths get Copy instead of Open.
   const linkCell = (n, r) => {
     const c = classifyLink(r.link);
     const inp = h('input', { type: 'text', class: 'link', placeholder: 'notes link', value: r.link || '', 'aria-label': 'Notes link: ' + nodeTitle(n) });
     inp.addEventListener('change', () => saveRec(n.id, { link: inp.value.trim() }));
     const wrap = h('div', { class: 'lk' }, inp);
     if (c.kind === 'web') wrap.append(h('a', { class: 'btnlink', href: c.href, target: '_blank', rel: 'noopener noreferrer', title: c.href }, 'Open'));
+    // No target here: a desktop link must stay in this tab so Windows opens the app without a blank tab.
+    else if (c.kind === 'desktop') wrap.append(h('a', { class: 'btnlink', href: c.href, title: 'Open in the desktop app' }, 'Open in app'));
     else if (c.kind === 'local') {
       const b = h('button', { class: 'warn', title: c.msg }, 'Copy path');
       b.addEventListener('click', async () => {
@@ -205,18 +327,6 @@ export async function syllabus(root) {
     } else if (c.kind) wrap.append(h('span', { class: 'warnb', title: c.msg }, '⚠'));
     return wrap;
   };
-  // E7: 1-10 confidence on every subtopic. It lives on the progress record, never in a score.
-  const selfPick = n => {
-    const s = h('select', { class: 'self', 'aria-label': 'Confidence 1-10: ' + nodeTitle(n), title: 'Confidence (not a score): how sure you are you would answer this correctly. It breaks ties and flags over- or under-confidence.' },
-      [['', '\u2013'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => [String(v), String(v)])]
-        .map(([v, l]) => h('option', { value: v, selected: String((rec[n.id] || {}).self ?? '') === v }, l)));
-    s.addEventListener('change', () => saveRec(n.id, { self: s.value === '' ? null : Number(s.value) }));
-    return s;
-  };
-  const rated = id => { const v = Number((rec[id] || {}).self); return Number.isInteger(v) && v >= 1 && v <= 10 ? v : null; };
-  // Copy a branch rating down to the rows inside it that have none yet. Rows you already rated stay.
-  const copyDown = (n, v) => run(() => db.putMany('progress', filesUnder(n.id, kidsNow()).filter(f => !rated(f.id))
-    .map(f => ({ ...base(f.id), self: v, updatedAt: new Date().toISOString() }))), 'copy rating');
   // A notes row: tick, code, title, own 1-10 rating, link, and a + that adds a row under it.
   const row = (n, depth = 0) => {
     const r = rec[n.id] || {}, fl = (r.flags || []).map(id => flags.find(f => f.id === id)).filter(Boolean);
@@ -226,7 +336,7 @@ export async function syllabus(root) {
       cb, h('code', {}, nodeCode(n) || '–'),
       h('span', { class: 'nm' }, nodeTitle(n), n.ref ? h('span', { class: 'mut', style: 'font-size:11px' }, '  ' + n.ref) : null,
         fl.map(f => h('span', { class: 'fl', style: `background:${f.color}` }, f.name)), h('span', { class: 'badge' }, n.status)),
-      selfPick(n), linkCell(n, r),
+      linkCell(n, r),
       h('button', { title: 'Add a subtopic under this row', onclick: () => { S.add = { kind: 'file', parent: n.id }; draw(); } }, '+'),
       h('button', { title: 'Comment, flags, status, title', onclick: () => { S.open.has(n.id) ? S.open.delete(n.id) : S.open.add(n.id); draw(); } }, '✎'),
       h('button', { title: 'Remove', onclick: () => remove(n) }, '✕'));
@@ -248,7 +358,6 @@ export async function syllabus(root) {
     }
     return h('div', {}, ...out);
   };
-  const roll = () => selfRollup(nodes, Object.values(rec));
   const renumber = () => {
     const ch = applyBlockCodes(nodes.filter(n => n.subject === S.subj), { force: true });
     if (!ch.length) { toast('Codes already follow the blocks.'); return; }
@@ -258,15 +367,10 @@ export async function syllabus(root) {
   const hdr = (n, sibs, depth = 0) => {
     const kids = kidsNow(), fs = filesUnder(n.id, kids), p = progress(fs, done), i = sibs.findIndex(x => x.id === n.id);
     const addKind = n.kind === 'topic' ? 'group' : 'file', addLabel = n.kind === 'topic' ? '+ Group' : n.kind === 'group' ? '+ File' : '+ Sub';
-    const rr = roll().get(n.id), own = rated(n.id), unrated = fs.filter(f => !rated(f.id));
     return h('div', { class: 'hdr ' + n.kind, style: depth ? `margin-left:${depth * 16}px` : '' },
       h('div', { class: 'hrow', 'data-nid': n.id }, h('code', { class: 'chip' }, nodeCode(n)), h('span', { class: 'ht' }, nodeTitle(n),
           n.ref ? h('span', { class: 'mut', style: 'font-size:11px;font-weight:400' }, '  ' + n.ref) : null),
-        selfPick(n),
-        n.kind === 'group' && rr && rr.n ? h('span', { class: 'hc', title: `Average of ${rr.n} rated row(s) inside` }, `Ø ${rr.avg}/10`) : null,
-        h('span', { class: 'hc' }, `${p.done} of ${p.total}`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, tosLabel(n)) : ''),
-        (rec[n.id] && rec[n.id].self) ? h('span', { class: 'selfb', title: `Your confidence: ${rec[n.id].self}/10` }, `${rec[n.id].self}/10`) : null,
-        own && unrated.length ? h('button', { title: `Copy ${own}/10 to the ${unrated.length} unrated row(s) inside`, onclick: () => copyDown(n, own) }, '↓ rating') : null,
+        h('span', { class: 'hc' }, `${p.done}/${p.total} items`, tosLabel(n) ? h('span', { class: 'tos', title: 'Exam weight (TOS) from your syllabus sheet' }, ' · ' + tosLabel(n)) : ''),
         h('span', { class: 'hb' },
           h('button', { onclick: () => { S.add = { kind: addKind, parent: n.id }; draw(); }, title: addKind === 'group' ? 'Add a chapter' : 'Add a row under this one' }, addLabel),
           h('button', { onclick: () => move(n, sibs, -1), disabled: i <= 0, title: 'Move up' }, '↑'),
@@ -302,7 +406,7 @@ export async function syllabus(root) {
         h('button', { onclick: () => { S.add = { kind: 'topic', parent: null }; draw(); } }, '+ Add topic'),
         h('button', { onclick: renumber, title: 'Re-derive every code from the current order' }, 'Renumber codes'),
         hint('Codes follow the chart-of-accounts blocks: 1000, 2000 ...; subtopics 1100, 1200 ...; their own rows 1101, 1102. The sheet number stays in small text. Press Renumber to re-derive at will.')),
-      S.add && !S.add.parent ? addForm(S.add.kind, null) : null);
+      ...(S.add && !S.add.parent ? [addForm(S.add.kind, null)] : []));
     if (!roots.length) root.append(h('p', { class: 'mut' }, 'No topics yet. Click "+ Add topic" to start this subject.'));
     const leavesIn = n => filesUnder(n.id, kids);
     const shown = n => !filtering || leavesIn(n).some(vis);
@@ -325,6 +429,97 @@ export async function syllabus(root) {
       history.replaceState(null, '', '#/syllabus');
       if (el) { if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 4000); }
     }
+  };
+  await load(); draw();
+}
+
+// Stage 4.1: visible CPALE catalog from the owner's Notes Reference workbook. The official TOS
+// remains supporting mapping metadata; it never becomes a competing list or grouping tree.
+export async function topics(root) {
+  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '' };
+  let nodes = [], rec = {}, flags = [];
+  const load = async () => {
+    nodes = await db.all('nodes');
+    rec = Object.fromEntries((await db.all('progress')).map(x => [x.id, x]));
+    flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
+  };
+  const save = async (id, patch) => {
+    const old = rec[id] || { id, done: false, link: '', comment: '', flags: [] };
+    const next = { ...old, ...patch, updatedAt: new Date().toISOString() };
+    await db.put('progress', next); rec[id] = next;
+  };
+  const addTemporary = async () => {
+    const title = S.newTitle.trim(); if (!title) { toast('Enter a topic title first.', 'err'); return; }
+    const temp = `tmp:${S.subj}:${Date.now().toString(36)}`, rootId = `t:${S.subj}:notes`, groupId = `g:${S.subj}:catalog:${temp}`;
+    const siblings = nodes.filter(n => n.kind === 'group' && n.subject === S.subj && n.catalogId && !n.removedAt);
+    const order = Math.max(-1, ...siblings.map(n => n.order)) + 1;
+    const common = { catalogId: temp, sourceSheet: S.subj, sourceRow: order, tosSections: '', sectionWeights: '', weightHandling: 'Unmapped new topic', topicWeight: null, pdfPages: '', mappingDecision: 'New in-app topic' };
+    await db.putMany('nodes', [
+      { id: groupId, subject: S.subj, kind: 'group', parent: rootId, code: temp, name: title, order, status: '', tags: '', note: '', removedAt: null, temporaryId: true, ...common },
+      { id: temp, subject: S.subj, kind: 'file', parent: groupId, code: temp, name: title, order: 0, status: 'Core', tags: '', note: '', removedAt: null, temporaryId: true, ...common }
+    ]);
+    S.newTitle = ''; await load(); draw();
+  };
+  const commitTemporary = async g => {
+    const prefix = `${S.subj}-`, used = new Set(nodes.filter(n => n.subject === S.subj && n.catalogId).map(n => n.catalogId));
+    const max = Math.max(0, ...[...used].map(id => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length)) ? Number(id.slice(prefix.length)) : 0));
+    let number = max ? max + 10 : 10; while (used.has(prefix + number)) number += 10;
+    const id = prefix + number, oldFileId = g.catalogId, oldGroupId = g.id, file = nodes.find(n => n.id === oldFileId);
+    if (!file) return;
+    const group = { ...g, id: `g:${S.subj}:catalog:${id}`, catalogId: id, code: id, temporaryId: false };
+    const leaf = { ...file, id, parent: group.id, catalogId: id, code: id, temporaryId: false };
+    const prog = rec[oldFileId]; if (prog) { await db.put('progress', { ...prog, id }); await db.del('progress', oldFileId); }
+    const rows = (await db.all('assessmentRows')).filter(x => x.groupId === oldGroupId);
+    for (const r of rows) { const next = { ...r, id: `${r.assessmentId}|${group.id}`, groupId: group.id }; await db.put('assessmentRows', next); await db.del('assessmentRows', r.id); }
+    for (const s of await db.all('sessions')) if (s.gid === oldGroupId) await db.put('sessions', { ...s, gid: group.id });
+    for (const p of await db.all('plan')) if (p.gid === oldGroupId) { const next = { ...p, id: `p:${p.date}:${p.subject}:${group.id}`, gid: group.id }; await db.put('plan', next); await db.del('plan', p.id); }
+    const timer = await db.get('settings', 'timer'); if (timer && timer.gid === oldGroupId) await db.put('settings', { ...timer, gid: group.id });
+    await db.putMany('nodes', [group, leaf]); await db.del('nodes', oldGroupId); await db.del('nodes', oldFileId);
+    await load(); toast(`${id} assigned. Its TOS mapping is blank until reviewed.`); draw();
+  };
+  const rows = () => nodes.filter(n => n.kind === 'group' && n.subject === S.subj && n.catalogId && !n.removedAt)
+    .sort((a, b) => a.order - b.order).map(g => ({ g, f: nodes.find(n => n.id === g.catalogId && !n.removedAt), p: rec[g.catalogId] || {} })).filter(x => x.f);
+  const draw = () => {
+    root.replaceChildren();
+    const all = rows(), q = S.q.trim().toLowerCase();
+    const shown = all.filter(({ g, f, p }) => (S.filter === 'all' || !!p.done === (S.filter === 'done')) &&
+      (!q || `${g.code} ${g.name} ${g.tosSections}`.toLowerCase().includes(q)));
+    const count = all.filter(x => x.p.done).length;
+    const subj = SUBJECTS.find(x => x === S.subj);
+    const search = h('input', { type: 'search', value: S.q, placeholder: 'Find a note topic', 'aria-label': 'Find a note topic' });
+    search.addEventListener('input', () => { const value = search.value, caret = search.selectionStart; S.q = value; draw(); const next = root.querySelector('input[type="search"]'); next?.focus(); next?.setSelectionRange(caret, caret); });
+    const select = h('select', {}, [['all', 'All topics'], ['todo', 'Notes not made'], ['done', 'Notes made']].map(([v, l]) => h('option', { value: v, selected: S.filter === v }, l)));
+    select.addEventListener('change', () => { S.filter = select.value; draw(); });
+    root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; draw(); } }, id))),
+      h('h1', {}, 'Topics: ' + subj),
+      h('section', { class: 'panel' }, h('h2', {}, `Lecture notes made: ${count} of ${all.length} (${all.length ? Math.round(count * 100 / all.length) : 0}%)`),
+        h('p', { class: 'mut' }, 'This is your flat Notes Reference list in workbook order. The weight tags are reference links to the official TOS; repeated section weights are shown separately.'),
+        h('div', { class: 'tool' }, select, search,
+          h('input', { type: 'text', value: S.newTitle, placeholder: 'Add a topic', 'aria-label': 'New topic title', oninput: e => { S.newTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') addTemporary().catch(x => report(x, 'add temporary topic')); } }),
+          h('button', { onclick: () => addTemporary().catch(x => report(x, 'add temporary topic')) }, '+ Add topic'))),
+      h('div', { class: 'topic-catalog' }, ...shown.map(({ g, f, p }) => {
+        const tick = h('input', { type: 'checkbox', checked: !!p.done, 'aria-label': 'Notes made: ' + g.name });
+        tick.addEventListener('change', async () => { try { await save(f.id, { done: tick.checked }); draw(); } catch (e) { report(e, 'save topic coverage'); } });
+        const input = h('input', { type: 'text', class: 'link', placeholder: 'Notes or file link', value: p.link || '', 'aria-label': 'Notes or file link: ' + g.name });
+        input.addEventListener('change', async () => { try { await save(f.id, { link: input.value.trim() }); draw(); } catch (e) { report(e, 'save topic link'); } });
+        const link = h('div', { class: 'lk' }, input), lc = classifyLink(p.link || '');
+        if (lc.kind === 'web') link.append(h('a', { class: 'btnlink', href: lc.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open'));
+        else if (lc.kind === 'desktop') link.append(h('a', { class: 'btnlink', href: lc.href, title: 'Open in the desktop app' }, 'Open in app'));
+        else if (lc.kind === 'local') { const b = h('button', { class: 'warn', title: lc.msg }, 'Copy path'); b.addEventListener('click', async () => { const copied = await copyText(p.link); toast(copied ? 'Path copied. Paste it into Explorer or Finder.' : 'Could not copy the path.', copied ? 'ok' : 'err'); }); link.append(b); }
+        const sections = String(g.tosSections || '').split(/\s*\|\s*/).filter(Boolean), weights = String(g.sectionWeights || '').split(/\s*\|\s*/).filter(Boolean);
+        const tags = sections.map((s, i) => h('span', { class: 'tos', title: `${s} · official TOS section weight${weights[i] ? ': ' + weights[i] : ''}` }, `${s.split(':')[0]}${weights[i] ? ' ' + weights[i] : ''}`));
+        const weightMode = /merged/i.test(g.weightHandling) ? 'MERGE' : /average/i.test(g.weightHandling) ? 'AVERAGE' : '';
+        const comment = h('textarea', { rows: 2, placeholder: 'Your written notes or comments', 'aria-label': 'Written notes: ' + g.name }, p.comment || '');
+        let timer; comment.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => save(f.id, { comment: comment.value }).catch(x => report(x, 'save topic note')), 400); });
+        const details = h('details', {}, h('summary', {}, 'My written notes and flags'), comment,
+          h('div', { class: 'tool' }, 'Flags: ', ...flags.map(flag => { const cb = h('input', { type: 'checkbox', checked: (p.flags || []).includes(flag.id), 'aria-label': flag.name }); cb.addEventListener('change', () => { const current = rec[f.id] || p, currentFlags = current.flags || []; save(f.id, { flags: cb.checked ? [...currentFlags, flag.id] : currentFlags.filter(x => x !== flag.id) }).catch(x => report(x, 'save topic flag')); }); return h('label', {}, cb, ' ', flag.name); })));
+        return h('article', { class: 'panel topic-card' }, h('div', { class: 'topic-card-head' }, tick,
+          h('code', {}, g.catalogId), h('strong', {}, g.name), h('span', { class: 'mut' }, p.done ? 'Notes made' : 'Not made yet'),
+          g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign permanent ID') : null),
+          h('div', { class: 'tool topic-weights' }, ...tags, g.topicWeight != null ? h('span', { class: 'tos', title: `${g.weightHandling || ''}${g.pdfPages ? ' · BOA PDF page ' + g.pdfPages : ''}` }, `Note weight ${(+g.topicWeight * 100).toFixed(2)}%${weightMode ? ' · ' + weightMode : ''}`) : h('span', { class: 'mut' }, 'No mapped TOS weight')),
+          link, details);
+      })));
+    if (!shown.length) root.append(h('p', { class: 'mut' }, all.length ? 'No topics match this filter.' : 'No topics are available for this subject.'));
   };
   await load(); draw();
 }
@@ -410,17 +605,30 @@ export async function settings(root) {
       await db.put('settings', { key: 'blocks', value: next });
     });
     nm.addEventListener('change', save); fr.addEventListener('change', save); to.addEventListener('change', save);
-    return h('div', { class: 'tool' }, nm, fr, h('span', { class: 'mut' }, 'to'), to);
+    return h('div', { class: 'tool' }, nm, fr, h('span', { class: 'mut' }, 'to'), to,
+      h('button', { onclick: guard(async () => { if (!confirm(`Remove block "${b.name}"?`)) return; const next = blocks.filter(x => x.id !== b.id); await db.put('settings', { key: 'blocks', value: next }); }) }, '×'));
   };
+  const addBlock = guard(async () => {
+    const next = [...blocks, { id: 'b' + Date.now().toString(36), name: 'New block', from: '', to: '' }];
+    await db.put('settings', { key: 'blocks', value: next });
+  });
   const blocksPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Study blocks'),
-    h('div', { class: 'mut' }, 'Four phases that replace the per-subject target dates. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one.'),
-    blocks.map(blockRow));
+    h('div', { class: 'mut' }, 'Phases of your review year. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one. Add or remove blocks as your plan changes; nothing is forced.'),
+    blocks.map(blockRow),
+    h('div', { class: 'tool' }, h('button', { onclick: addBlock }, '+ Add block')));
+  const examDate = ((await db.get('settings', 'exam')) || {}).date || '';
+  const examIn = h('input', { type: 'date', value: examDate, 'aria-label': 'CPALE exam date' });
+  examIn.addEventListener('change', guard(async () => { if (examIn.value && !isDate(examIn.value)) { toast('Enter a valid exam date.', 'err'); return; } await db.put('settings', { key: 'exam', date: examIn.value }); }));
+  const examPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'CPALE exam date'),
+    h('div', { class: 'tool' }, h('label', {}, 'Exam date', examIn)),
+    h('div', { class: 'mut' }, 'Drives the countdown on the Command Center and the Calendar.'));
   root.append(h('h1', {}, 'Settings'),
     h('div', { class: 'panel' }, h('h2', {}, 'Storage'),
       h('div', {}, `App version: ${APP_VERSION}`), h('div', {}, `Database schema version: ${meta.schemaVersion ?? '?'}`),
       h('div', {}, `Persistent storage: ${persisted ? 'granted' : 'not granted (the browser may still clear data; export backups regularly)'}`),
       h('div', { class: 'tool' }, h('button', { onclick: doExport }, 'Export data to JSON'), h('span', { class: 'mut' }, 'Full backup. Restore, CSV exports and reset are under Data Management.'))),
     blocksPanel,
+    examPanel,
     goalsPanel,
     pwaPanel(),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Flags'), flags.map(flagRow),
@@ -432,9 +640,9 @@ export async function settings(root) {
       goneAs.length ? h('table', {}, goneAs.map(asRow)) : h('div', { class: 'mut' }, 'Nothing removed.')),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Analytics settings'), aRow('Fade half-life (days)', 'halfLifeDays', 1, 3650, false), aRow('Repeat attempt weight (0 to 1)', 'repeatFactor', 0, 1, false),
       aRow('Mastered: minimum questions', 'masteryQ', 1, 10000, true), aRow('Mastered: minimum separate assessments', 'masteryA', 1, 1000, true), aRow('Retention gap (days)', 'retentionDays', 1, 3650, true), aRow('Retention: minimum questions per result', 'retentionMinQ', 1, 10000, true), aRow('Recent window (days)', 'recentDays', 1, 3650, true)),
-    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Screening cut-offs'),
+    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Rate cut-offs'),
       cutRow('Weak below (%)', 'weakBelow', 1, 100), cutRow('Strong from (%)', 'strongFrom', 1, 100), cutRow('Minimum questions for a reliable score', 'minQ', 1, 1000)),
-    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Removed screening rounds (${goneRounds.length})`),
+    h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Removed rating rounds (${goneRounds.length})`),
       goneRounds.length ? h('table', {}, goneRounds.map(roundRow)) : h('div', { class: 'mut' }, 'Nothing removed.')),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Error log (${logs.length})`),
       h('div', { class: 'tool' }, h('button', { onclick: guard(async () => { if (confirm('Clear the error log? This cannot be undone.')) await db.clear('errorLog'); }) }, 'Clear log'),
