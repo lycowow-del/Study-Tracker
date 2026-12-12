@@ -247,3 +247,19 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .topic-extra td{background:var(--surface3);padding:10px 12px}
 .topic-notes textarea{display:block;width:100%;margin:0 0 8px}
 .topic-table .topic-edit{margin:0}
+
+/* Reader: the Word file shown as a page, not as a form. */
+.doc-panel { padding: 0; background: #e9ecef; }
+.doc-sheet { background: #fff; max-width: 860px; margin: 0 auto; padding: 30px 36px; font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; color: #17202a; overflow-x: auto; }
+.doc-sheet h1, .doc-sheet h2, .doc-sheet h3 { font-family: Georgia, "Times New Roman", serif; color: #1d3b5c; text-align: center; margin: 14px 0 6px; }
+.doc-sheet h1 { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; border-bottom: 2px solid #1d3b5c; padding-bottom: 4px; }
+.doc-sheet h2 { font-size: 14px; }
+.doc-sheet h3 { font-size: 13px; }
+.doc-sheet p { margin: 5px 0; }
+/* A bold-only paragraph is a section bar in the notes: shade it green like the Word original. */
+.doc-sheet p > strong:only-child { display: block; background: #cfe2b6; border: 1px solid #8faa6d; text-align: center; padding: 2px 6px; font-size: 12.5px; }
+.doc-sheet table { width: 100%; border-collapse: collapse; margin: 8px 0; table-layout: fixed; }
+.doc-sheet td { vertical-align: top; padding: 3px 8px; border: 1px solid #dfe4e8; }
+.doc-sheet ul, .doc-sheet ol { margin: 4px 0 4px 18px; padding: 0; }
+.doc-sheet li { margin: 2px 0; }
+.doc-sheet em { font-style: italic; }

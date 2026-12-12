@@ -37,6 +37,21 @@ async function loadMammoth() {
   return window.mammoth;
 }
 
+// The Word file as it reads: tables, headings, bold and lists, with no scripts or links.
+function cleanHtml(html) {
+  const box = document.createElement('div');
+  box.innerHTML = String(html || '');
+  box.querySelectorAll('script,style,iframe,object,embed,img,link,meta').forEach(n => n.remove());
+  for (const n of box.querySelectorAll('*')) {
+    for (const a of [...n.attributes]) {
+      const k = a.name.toLowerCase();
+      if (k.startsWith('on') || ['src', 'href', 'id', 'name', 'class', 'style'].includes(k)) n.removeAttribute(a.name);
+    }
+  }
+  box.className = 'doc-sheet';
+  return box;
+}
+
 // DOCX becomes blocks with their last heading, so a passage keeps its section name.
 function docxBlocks(container) {
   const out = [];
@@ -54,7 +69,7 @@ export async function readerPage(root) {
   const q = hashQuery();
   const wantTopic = q.get('topic') || '';
   let docId = q.get('doc') || '';
-  const S = { doc: null, topic: null, passages: [], pages: null, blocks: null, pdf: null, view: 'text', page: 1, picked: new Set(), answer: null, recallId: '', confirm: false, busy: false, compare: null, msg: '', ctrl: null };
+  const S = { doc: null, topic: null, passages: [], pages: null, blocks: null, pdf: null, html: null, view: 'text', page: 1, picked: new Set(), answer: null, recallId: '', confirm: false, busy: false, compare: null, msg: '', ctrl: null };
 
   const draw = () => { root.replaceChildren(...build()); if (S.view === 'pages' && S.pdf) queueMicrotask(paintPage); };
   const fail = text => { root.replaceChildren(h('section', { class: 'panel' }, h('h1', {}, 'Notes reader'), h('p', { class: 'err' }, text),
@@ -74,7 +89,8 @@ export async function readerPage(root) {
   }
 
   async function extract(doc) {
-    S.passages = []; S.pages = null; S.blocks = null; S.pdf = null;
+    S.passages = []; S.pages = null; S.blocks = null; S.pdf = null; S.html = null;
+    S.view = doc.kind === 'pdf' ? 'pages' : 'doc';
     if (doc.kind === 'pdf') {
       const pdfjs = await import('../vendor/pdf.min.mjs');
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
@@ -92,9 +108,9 @@ export async function readerPage(root) {
     } else {
       const mammoth = await loadMammoth();
       const out = await mammoth.convertToHtml({ arrayBuffer: doc.data.slice(0) });
-      const box = document.createElement('div');
-      box.innerHTML = String(out.value || '');
-      S.blocks = docxBlocks(box);
+      const doc2 = cleanHtml(out.value);
+      S.html = doc2;
+      S.blocks = docxBlocks(doc2);
       S.passages = S.blocks.map((b, i) => ({ id: 'b' + i, page: 0, label: b.label, text: b.text }))
         .filter(p => p.text.length >= 25);
     }
@@ -210,16 +226,18 @@ export async function readerPage(root) {
       ...S.docs.map(d => h('a', { class: 'btnlink' + (S.doc && d.id === S.doc.id ? ' on' : ''), href: '#/reader?doc=' + encodeURIComponent(d.id) }, d.name))));
     if (S.msg) out.push(h('section', { class: 'panel' }, h('p', { class: 'err' }, S.msg)));
 
-    if (S.pdf) {
+    if (S.pdf || S.html) {
       out.push(h('div', { class: 'tool' },
+        S.html ? h('button', { class: S.view === 'doc' ? 'chip2 on' : 'chip2', onclick: () => { S.view = 'doc'; draw(); } }, 'Document') : null,
+        S.pdf ? h('button', { class: S.view === 'pages' ? 'chip2 on' : 'chip2', onclick: () => { S.view = 'pages'; draw(); } }, 'Page view') : null,
         h('button', { class: S.view === 'text' ? 'chip2 on' : 'chip2', onclick: () => { S.view = 'text'; draw(); } }, 'Text passages'),
-        h('button', { class: S.view === 'pages' ? 'chip2 on' : 'chip2', onclick: () => { S.view = 'pages'; draw(); } }, 'Page view'),
         S.view === 'pages' ? h('span', { class: 'mut' }, 'Page ' + S.page + ' of ' + (S.pages || []).length) : null,
         S.view === 'pages' ? h('button', { onclick: () => { S.page = Math.max(1, S.page - 1); draw(); } }, '←') : null,
         S.view === 'pages' ? h('button', { onclick: () => { S.page = Math.min((S.pages || []).length, S.page + 1); draw(); } }, '→') : null));
     }
 
-    if (S.view === 'pages' && S.pdf) out.push(h('section', { class: 'panel' }, h('div', { class: 'doc-page-box' })));
+    if (S.view === 'doc' && S.html) out.push(h('section', { class: 'panel doc-panel' }, S.html));
+    else if (S.view === 'pages' && S.pdf) out.push(h('section', { class: 'panel' }, h('div', { class: 'doc-page-box' })));
     else out.push(h('section', { class: 'panel' }, h('h2', {}, S.blocks ? 'Text' : 'Text passages'),
       h('p', { class: 'mut', style: 'margin:0 0 8px;font-size:12.5px' }, 'Tick the passages you want the compare to check. Nothing is sent until you press Compare.'),
       ...S.passages.map(p => {

@@ -450,3 +450,9 @@ These items remain in the Stage 3 record. Stage 4 must verify current status and
 **Checks run:** `node tests/plan-rules.test.mjs` (passes), the 0.40.1 model test still fails at `round trip integ` exactly as it did before this phase, and every route opened in a browser with no console errors and an empty error log.
 
 **Still open from this phase:** ticking an INTEG plan item does not yet write the topic's progress in the Tracker; the INTEG plan and the CPALE plan are shown together but still stored in separate places.
+
+### 0.42.3 (built)
+
+- [x] **Word notes open as a page, not as a form.** A DOCX now has two views. **Document** (the default) shows the file like Word does: headings, the two-column table layout, green section bars and bullet lists, on a white sheet. **Text passages** keeps the tick list for the compare. A PDF opens in **Page view** (the real page) and still has **Text passages**.
+- [x] The document HTML is cleaned first: no scripts, links, images or inline handlers reach the page.
+- [x] Still device files only. A OneDrive or web link is not fetched.
