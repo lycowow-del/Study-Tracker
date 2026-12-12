@@ -211,3 +211,6 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 
 .topic-catalog{display:grid;gap:10px;margin-top:12px}.topic-card{margin:0;padding:12px}.topic-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.topic-card-head strong{flex:1 1 300px}.topic-weights{margin:8px 0;flex-wrap:wrap}.topic-card details{margin-top:8px}.topic-card textarea{display:block;width:100%;margin-top:8px}.topic-card .link{max-width:100%}
 
+
+.topic-edit{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:10px;padding:10px;background:var(--soft,#f6f5fa);border-radius:8px}.topic-edit label{display:grid;gap:4px;font-size:12px;color:var(--mut)}.topic-edit input{min-width:150px}.topic-card-head button{flex:0 0 auto}
+

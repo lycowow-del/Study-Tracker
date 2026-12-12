@@ -436,7 +436,7 @@ export async function syllabus(root) {
 // Stage 4.1: visible CPALE catalog from the owner's Notes Reference workbook. The official TOS
 // remains supporting mapping metadata; it never becomes a competing list or grouping tree.
 export async function topics(root) {
-  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '' };
+  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '', editId: '', editTitle: '', editCatalogId: '' };
   let nodes = [], rec = {}, flags = [];
   const load = async () => {
     nodes = await db.all('nodes');
@@ -447,6 +447,52 @@ export async function topics(root) {
     const old = rec[id] || { id, done: false, link: '', comment: '', flags: [] };
     const next = { ...old, ...patch, updatedAt: new Date().toISOString() };
     await db.put('progress', next); rec[id] = next;
+  };
+  const saveTopicDetails = async (g, f) => {
+    const title = S.editTitle.trim(), id = S.editCatalogId.trim();
+    if (!title) { toast('Topic name cannot be blank.', 'err'); return; }
+    if (!(g.temporaryId && id === g.catalogId) && !new RegExp(`^${S.subj}-[A-Za-z0-9.]+$`).test(id)) { toast(`Enter a number with the ${S.subj}- prefix, such as ${S.subj}-100.`, 'err'); return; }
+    if (nodes.some(n => n.id !== f.id && n.catalogId === id)) { toast(`${id} is already assigned to another topic.`, 'err'); return; }
+    if (nodes.some(n => n.id !== f.id && n.id !== g.id && n.id === id)) { toast(`${id} is already in use.`, 'err'); return; }
+    const oldGroupId = g.id, oldFileId = f.id, newGroupId = `g:${S.subj}:catalog:${id}`;
+    if (id !== g.catalogId && nodes.some(n => n.id === newGroupId && n.id !== oldGroupId)) { toast('That topic ID was used before; choose a different number.', 'err'); return; }
+    const isTemporary = id.startsWith('tmp:');
+    const group = { ...g, id: newGroupId, catalogId: id, code: id, name: title, temporaryId: isTemporary };
+    const leaf = { ...f, id, parent: newGroupId, catalogId: id, code: id, name: title, temporaryId: isTemporary };
+    if (id !== g.catalogId) {
+      const prog = rec[oldFileId];
+      if (prog) { await db.put('progress', { ...prog, id }); await db.del('progress', oldFileId); }
+      for (const r of (await db.all('assessmentRows')).filter(x => x.groupId === oldGroupId)) {
+        const next = { ...r, id: `${r.assessmentId}|${newGroupId}`, groupId: newGroupId };
+        await db.put('assessmentRows', next); await db.del('assessmentRows', r.id);
+      }
+      for (const s of (await db.all('screenings')).filter(x => x.groupId === oldGroupId)) {
+        const next = { ...s, id: `${s.roundId}|${newGroupId}`, groupId: newGroupId };
+        await db.put('screenings', next); await db.del('screenings', s.id);
+      }
+      for (const s of await db.all('sessions')) if (s.gid === oldGroupId) await db.put('sessions', { ...s, gid: newGroupId });
+      for (const p of await db.all('plan')) if (p.gid === oldGroupId) {
+        const next = { ...p, id: String(p.id).replace(oldGroupId, newGroupId), gid: newGroupId };
+        await db.put('plan', next); await db.del('plan', p.id);
+      }
+      for (const store of ['tasks', 'coursework']) for (const item of await db.all(store)) {
+        const next = { ...item };
+        for (const key of ['gid', 'groupId', 'topicGroupId']) if (next[key] === oldGroupId) next[key] = newGroupId;
+        for (const key of ['topicId', 'nodeId']) if (next[key] === oldFileId) next[key] = id;
+        if (JSON.stringify(next) !== JSON.stringify(item)) await db.put(store, next);
+      }
+      const timer = await db.get('settings', 'timer');
+      if (timer && timer.gid === oldGroupId) await db.put('settings', { ...timer, gid: newGroupId });
+    }
+    await db.putMany('nodes', [group, leaf]);
+    if (id !== g.catalogId) { await db.del('nodes', oldGroupId); await db.del('nodes', oldFileId); }
+    S.editId = ''; await load(); toast('Topic details saved.'); draw();
+  };
+  const removeTopic = async (g, f) => {
+    if (!confirm(`Remove ${g.catalogId} · ${g.name} from the active topic list? Saved records remain attached, and you can restore it in Settings > Recently removed.`)) return;
+    const now = new Date().toISOString();
+    await db.putMany('nodes', [{ ...g, removedAt: now, removedBy: g.id }, { ...f, removedAt: now, removedBy: g.id }]);
+    await load(); toast('Topic removed. You can restore it in Settings.'); draw();
   };
   const addTemporary = async () => {
     const title = S.newTitle.trim(); if (!title) { toast('Enter a topic title first.', 'err'); return; }
@@ -471,8 +517,15 @@ export async function topics(root) {
     const prog = rec[oldFileId]; if (prog) { await db.put('progress', { ...prog, id }); await db.del('progress', oldFileId); }
     const rows = (await db.all('assessmentRows')).filter(x => x.groupId === oldGroupId);
     for (const r of rows) { const next = { ...r, id: `${r.assessmentId}|${group.id}`, groupId: group.id }; await db.put('assessmentRows', next); await db.del('assessmentRows', r.id); }
+    for (const s of (await db.all('screenings')).filter(x => x.groupId === oldGroupId)) { const next = { ...s, id: `${s.roundId}|${group.id}`, groupId: group.id }; await db.put('screenings', next); await db.del('screenings', s.id); }
     for (const s of await db.all('sessions')) if (s.gid === oldGroupId) await db.put('sessions', { ...s, gid: group.id });
     for (const p of await db.all('plan')) if (p.gid === oldGroupId) { const next = { ...p, id: `p:${p.date}:${p.subject}:${group.id}`, gid: group.id }; await db.put('plan', next); await db.del('plan', p.id); }
+    for (const store of ['tasks', 'coursework']) for (const item of await db.all(store)) {
+      const next = { ...item };
+      for (const key of ['gid', 'groupId', 'topicGroupId']) if (next[key] === oldGroupId) next[key] = group.id;
+      for (const key of ['topicId', 'nodeId']) if (next[key] === oldFileId) next[key] = id;
+      if (JSON.stringify(next) !== JSON.stringify(item)) await db.put(store, next);
+    }
     const timer = await db.get('settings', 'timer'); if (timer && timer.gid === oldGroupId) await db.put('settings', { ...timer, gid: group.id });
     await db.putMany('nodes', [group, leaf]); await db.del('nodes', oldGroupId); await db.del('nodes', oldFileId);
     await load(); toast(`${id} assigned. Its TOS mapping is blank until reviewed.`); draw();
@@ -493,7 +546,6 @@ export async function topics(root) {
     root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; draw(); } }, id))),
       h('h1', {}, 'Topics: ' + subj),
       h('section', { class: 'panel' }, h('h2', {}, `Lecture notes made: ${count} of ${all.length} (${all.length ? Math.round(count * 100 / all.length) : 0}%)`),
-        h('p', { class: 'mut' }, 'This is your flat Notes Reference list in workbook order. The weight tags are reference links to the official TOS; repeated section weights are shown separately.'),
         h('div', { class: 'tool' }, select, search,
           h('input', { type: 'text', value: S.newTitle, placeholder: 'Add a topic', 'aria-label': 'New topic title', oninput: e => { S.newTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') addTemporary().catch(x => report(x, 'add temporary topic')); } }),
           h('button', { onclick: () => addTemporary().catch(x => report(x, 'add temporary topic')) }, '+ Add topic'))),
@@ -513,9 +565,17 @@ export async function topics(root) {
         let timer; comment.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => save(f.id, { comment: comment.value }).catch(x => report(x, 'save topic note')), 400); });
         const details = h('details', {}, h('summary', {}, 'My written notes and flags'), comment,
           h('div', { class: 'tool' }, 'Flags: ', ...flags.map(flag => { const cb = h('input', { type: 'checkbox', checked: (p.flags || []).includes(flag.id), 'aria-label': flag.name }); cb.addEventListener('change', () => { const current = rec[f.id] || p, currentFlags = current.flags || []; save(f.id, { flags: cb.checked ? [...currentFlags, flag.id] : currentFlags.filter(x => x !== flag.id) }).catch(x => report(x, 'save topic flag')); }); return h('label', {}, cb, ' ', flag.name); })));
+        const editing = S.editId === g.id;
+        const editor = editing ? h('div', { class: 'topic-edit' },
+          h('label', {}, 'Topic ID', h('input', { type: 'text', value: S.editCatalogId, oninput: e => { S.editCatalogId = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
+          h('label', {}, 'Topic name', h('input', { type: 'text', value: S.editTitle, oninput: e => { S.editTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
+          h('button', { onclick: () => saveTopicDetails(g, f).catch(x => report(x, 'edit topic')) }, 'Save'),
+          h('button', { onclick: () => { S.editId = ''; draw(); } }, 'Cancel')) : null;
         return h('article', { class: 'panel topic-card' }, h('div', { class: 'topic-card-head' }, tick,
-          h('code', {}, g.catalogId), h('strong', {}, g.name), h('span', { class: 'mut' }, p.done ? 'Notes made' : 'Not made yet'),
-          g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign permanent ID') : null),
+          h('code', {}, g.catalogId), h('strong', {}, g.name),
+          h('button', { onclick: () => { S.editId = g.id; S.editTitle = g.name; S.editCatalogId = g.catalogId; draw(); } }, 'Edit'),
+          h('button', { onclick: () => removeTopic(g, f).catch(x => report(x, 'remove topic')) }, 'Remove'),
+          g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign permanent ID') : null), editor,
           h('div', { class: 'tool topic-weights' }, ...tags, g.topicWeight != null ? h('span', { class: 'tos', title: `${g.weightHandling || ''}${g.pdfPages ? ' · BOA PDF page ' + g.pdfPages : ''}` }, `Note weight ${(+g.topicWeight * 100).toFixed(2)}%${weightMode ? ' · ' + weightMode : ''}`) : h('span', { class: 'mut' }, 'No mapped TOS weight')),
           link, details);
       })));

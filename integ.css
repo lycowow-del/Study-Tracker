@@ -40,7 +40,7 @@
 .integ-cell .n{font-size:.68rem;color:var(--mut)}
 .integ-cell .dots{display:flex;gap:2px;flex-wrap:wrap}
 .dot{width:5px;height:5px;border-radius:50%;background:var(--ac);display:inline-block}
-.dot.assess{background:#b47a2c}.dot.class{background:#14634b}.dot.term{background:#8b4721}
+.dot.iplan{background:#5b45d6}.dot.recall{background:#c2410c}.dot.assess{background:#b47a2c}.dot.class{background:#14634b}.dot.term{background:#8b4721}
 .integ-cell.out{opacity:.45}.integ-cell.today{outline:2px solid var(--ac)}.integ-cell.sel{background:#eee8ff;border-color:var(--ac)}
 .integ-cal-daylist{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
 .integ-cal-daylist h3{font-size:.95rem;margin:0 0 6px}
@@ -120,6 +120,21 @@
 .trk-wt.bad{background:#fff4e6;color:#8b4721}
 .plan-edit{display:grid;gap:4px;flex:1;min-width:220px}
 .plan-topics{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.recall-action{display:grid;justify-items:start;gap:3px;min-width:105px}
+.recall-action small{font-size:11px;white-space:nowrap}
+.recall-overdue{color:#a33a3a;font-size:12px;font-weight:750}
+.recall-due{color:#8b4721;font-size:12px;font-weight:750}
+.recall-panel{border-color:var(--ac)}
+.recall-response{display:block;width:100%;min-height:150px;resize:vertical;margin:8px 0}
+.recall-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.recall-rate p{flex-basis:100%;margin:4px 0}
+.recall-history{border-top:1px solid var(--line);padding:8px 0}
+.recall-history p{white-space:pre-wrap;margin:6px 0}
+.recall-queue{margin:8px 0 14px;padding:12px}
+.recall-queue h3{margin:0 0 8px}
+.recall-queue-list{display:grid;gap:6px}
+.recall-queue-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)}
+.recall-queue-item strong{flex:1;min-width:200px}
 @media(max-width:700px){.trk-search{margin-left:0;width:100%}}
 
 /* ---- INTEG Master Subject Dashboard ---- */
