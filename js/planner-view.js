@@ -1,12 +1,13 @@
 import { h, toast, report } from './ui.js';
 import * as db from './db.js';
-import { SUBJECTS, screenGroups, localISO, overall } from './model.js';
+import { SUBJECTS, screenGroups, localISO, overall, nodeTrack } from './model.js';
 import { buildEvidence, analyze } from './analytics.js';
 import { recommend } from './reco.js';
 import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays, mondayOf, weekdayOf, integBudgetFor, freeHours, allocateDay, allocateDays } from './planner.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 import { trackOf, typeAverage } from './track.js';
 import { activeBlock } from './sprint2.js';
+import { pullDueBeforeAssessment, dueStatus } from './recall.js';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 60).toFixed(1) + ' h';
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
 
@@ -17,7 +18,7 @@ export async function plannerPage(root) {
   const load = async () => {
     d = { nodes: await db.all('nodes'), rounds: await db.all('rounds'), screenings: await db.all('screenings'), assessments: await db.all('assessments'), rows: await db.all('assessmentRows'), prog: await db.all('progress'),
       types: await db.assessTypes(), cS: await db.screenCfg(), cA: await db.analyticsCfg(), cfg: await db.planCfg(), sessions: await db.all('sessions'), plan: await db.all('plan'),
-      classes: await db.all('classes'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' }, blocks: await db.blocksCfg() };
+      classes: await db.all('classes'), recalls: await db.all('recalls'), term: (await db.get('settings', 'integTerm')) || { start: '', end: '' }, blocks: await db.blocksCfg() };
     const savedIp = (await db.get('settings', 'integPlan')) || {};
     d.ip = { items: Array.isArray(savedIp.items) ? savedIp.items : [], mode: savedIp.mode === 'weakest' ? 'weakest' : 'order', order: Array.isArray(savedIp.order) && savedIp.order.length ? savedIp.order : [...SUBJECTS] };
   };
@@ -168,6 +169,17 @@ export async function plannerPage(root) {
     const accept = () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: S.ipreview.items }); S.ipreview = null; toast('INTEG plan saved'); }, 'save integ plan');
     const move = (i, delta) => { const a = [...order]; const j = i + delta; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveIp({ order: a }); };
     const saved = ip.items.filter(i => i.date >= t && i.date <= addDays(t, horizon - 1)).sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject));
+    const dueRecalls = d.recalls.filter(r => r.status === 'completed').reduce((latest, r) => {
+      const old = latest.get(r.topicId), order = old ? String(r.completedAt).localeCompare(String(old.completedAt)) || String(r.createdAt).localeCompare(String(old.createdAt)) : 1;
+      if (!old || order > 0) latest.set(r.topicId, r); return latest;
+    }, new Map());
+    const recallQueue = [...dueRecalls.values()].map(r => {
+      const topic = d.nodes.find(n => n.id === r.topicId && n.kind === 'file' && nodeTrack(n) === 'integ' && !n.removedAt);
+      if (!topic || !r.nextDue) return null;
+      const events = d.assessments.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.subject === topic.subject && a.date && d.rows.some(x => x.assessmentId === a.id && x.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
+      const due = pullDueBeforeAssessment(r.nextDue, events, topic.id, t, r.completedAt || t), status = dueStatus(due, t);
+      return status === 'overdue' || status === 'due' ? { topic, due, status, subject: topic.subject } : null;
+    }).filter(Boolean).sort((a, b) => (a.status === b.status ? 0 : a.status === 'overdue' ? -1 : 1) || a.due.localeCompare(b.due) || a.subject.localeCompare(b.subject));
     const itemRow = i => {
       const box = h('input', { type: 'checkbox', checked: !!i.done, 'aria-label': 'Done: ' + i.subject });
       box.addEventListener('change', () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => x.id === i.id ? { ...x, done: box.checked } : x) }); }, 'integ plan item'));
@@ -179,6 +191,11 @@ export async function plannerPage(root) {
     };
     const pv = S.ipreview;
     return P('INTEG study plan',
+      h('section', { class: 'panel recall-queue' }, h('h3', {}, `Recall due today or overdue (${recallQueue.length})`),
+        recallQueue.length ? h('div', { class: 'recall-queue-list' }, recallQueue.map(x => h('div', { class: 'recall-queue-item' },
+          h('strong', {}, `${x.subject} · ${x.topic.name}`), h('span', { class: x.status === 'overdue' ? 'recall-overdue' : 'recall-due' }, `${x.status === 'overdue' ? 'Overdue' : 'Due today'} · ${x.due}`),
+          h('a', { class: 'btnlink', href: `#/integ?tab=tracker&subj=${encodeURIComponent(x.subject)}&recall=${encodeURIComponent(x.topic.id)}` }, 'Start recall'))))
+          : h('p', { class: 'mut' }, 'No INTEG recalls are due. You can start one from any topic in the INTEG Tracker.')),
       h('div', { class: 'tool' }, h('button', { class: S.ihorizon === 7 ? 'on' : '', onclick: () => { S.ihorizon = 7; draw(); } }, '7 days'),
         h('button', { class: S.ihorizon === 14 ? 'on' : '', onclick: () => { S.ihorizon = 14; draw(); } }, '2 weeks'),
         h('span', { style: 'flex:1' }),

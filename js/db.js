@@ -3,7 +3,7 @@ import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN, normPlanCfg } from './planner.js';
 import { catalogNodes, applyBlockCodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
-const NAME = 'cpale-tracker', VERSION = 8;
+const NAME = 'cpale-tracker', VERSION = 9;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
 // upgrade) and an upgrade over an older database both stay safe: creating an existing store throws
@@ -25,7 +25,9 @@ const MIGRATIONS = { 1: db => {
 // Phase 3.5 Release B: one shared task list for the to-do page, calendar and planner.
 7: db => { mk(db, 'tasks'); },
 // One index for assessment rows, so a save or purge reads only that assessment's rows.
-8: (db, tx) => { const s = tx.objectStore('assessmentRows'); if (!s.indexNames.contains('assessmentId')) s.createIndex('assessmentId', 'assessmentId', { unique: false }); } };
+8: (db, tx) => { const s = tx.objectStore('assessmentRows'); if (!s.indexNames.contains('assessmentId')) s.createIndex('assessmentId', 'assessmentId', { unique: false }); },
+// Stage 4.2: local INTEG recall drafts and completed attempts.
+9: db => { mk(db, 'recalls'); } };
 let db;
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);

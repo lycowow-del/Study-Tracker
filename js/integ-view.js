@@ -9,17 +9,20 @@ import { trackOf, entriesForType, typeAverage } from './track.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 import { OPTIONAL_COLS, summarize, stagesOf, scoreOf, needsReview, reviewReason, statusOf, withStage, parseTopicNames, phasesFor, normPhases, weightTotal, balanceWeights, newPhaseId, integTopics, subjectMastery, pickTopics, normName } from './integ-topics.js';
 import { isDate } from './sprint2.js';
+import { addCalendarDays, nextDueDate, pullDueBeforeAssessment, dueStatus } from './recall.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
 const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
-  const S = { tab: (location.hash.match(/[?&]tab=(\w+)/) || [])[1] || 'dashboard', subj: getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null, filter: 'all', q: '', refocus: false };
+  const query = new URLSearchParams((location.hash.split('?')[1] || ''));
+  const S = { tab: query.get('tab') || 'dashboard', subj: query.get('subj') || getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null, filter: 'all', q: '', refocus: false, recallTopicId: query.get('recall') || '', recallText: '', recallSubmitted: false };
+  setSubj(S.subj);
   if (!['dashboard', 'grades', 'tracker', 'results', 'classes'].includes(S.tab)) S.tab = 'dashboard';
-  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], types = [], cats = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [], nodes = [], phCfg = {}, hiddenCols = new Set();
+  let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], recalls = [], types = [], cats = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [], nodes = [], phCfg = {}, hiddenCols = new Set();
   const load = async () => {
-    [classes, rows, tasks, assess, aRows, types, nodes, cats] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.assessTypes(), db.all('nodes'), db.errCats()]);
+    [classes, rows, tasks, assess, aRows, recalls, types, nodes, cats] = await Promise.all([db.all('classes'), db.all('integ'), db.all('tasks'), db.all('assessments'), db.all('assessmentRows'), db.all('recalls'), db.assessTypes(), db.all('nodes'), db.errCats()]);
     plan = await db.planCfg();
     cpaleItems = await db.all('plan');
     phCfg = (await db.get('settings', 'integPhases')) || {};
@@ -131,6 +134,49 @@ export async function integPage(root) {
   };
   const patchProgress = (n, patch) => run(() => db.put('progress', { ...(progress[n.id] || { id: n.id }), ...patch, updatedAt: nowISO() }), 'INTEG topic');
   const setStage = (n, key, on) => run(() => db.put('progress', withStage(progress[n.id] || { id: n.id }, key, on, phases())), 'INTEG phase');
+  const topicRecalls = id => recalls.filter(r => r.topicId === id);
+  const completedRecalls = id => topicRecalls(id).filter(r => r.status === 'completed').sort((a, b) => String(a.completedAt).localeCompare(String(b.completedAt)) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  const topicAssessmentEvents = id => assess.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.date && a.date >= localISO() && aRows.some(r => r.assessmentId === a.id && r.groupId === id)).map(a => ({ topicId: id, date: a.date }));
+  const dueForTopic = id => {
+    const done = completedRecalls(id), stored = done.at(-1)?.nextDue || '';
+    return stored ? pullDueBeforeAssessment(stored, topicAssessmentEvents(id), id, localISO(), done.at(-1)?.completedAt || localISO()) : '';
+  };
+  const openRecall = async topic => {
+    S.recallTopicId = topic.id; S.recallSubmitted = false;
+    const draftId = `draft:${topic.id}`, draft = recalls.find(r => r.id === draftId);
+    S.recallText = draft?.response || '';
+    if (!draft) { const fresh = { id: draftId, topicId: topic.id, subject: topic.subject, topicName: topic.name, status: 'draft', response: '', startedAt: nowISO() }; await db.put('recalls', fresh); recalls.push(fresh); }
+    S.tab = 'tracker'; draw();
+  };
+  const saveRecallDraft = async () => {
+    if (!S.recallTopicId) return;
+    const topic = topicNodes().find(n => n.id === S.recallTopicId); if (!topic) return;
+    const draft = { id: `draft:${topic.id}`, topicId: topic.id, subject: topic.subject, topicName: topic.name, status: 'draft', response: S.recallText, startedAt: recalls.find(r => r.id === `draft:${topic.id}`)?.startedAt || nowISO(), updatedAt: nowISO() };
+    await db.put('recalls', draft);
+    const index = recalls.findIndex(r => r.id === draft.id); if (index >= 0) recalls[index] = draft; else recalls.push(draft);
+  };
+  const finishRecall = async rating => {
+    const topic = topicNodes().find(n => n.id === S.recallTopicId); if (!topic) return;
+    const history = completedRecalls(topic.id), attemptNo = history.length + 1, completedAt = localISO();
+    const topicRows = aRows.filter(r => {
+      const a = assess.find(x => x.id === r.assessmentId), type = types.find(x => x.id === (a || {}).typeId) || {};
+      const evidenceType = type.activity === 'Quiz' || /quiz|exam|test|preboard/i.test(`${type.name || ''} ${a?.name || ''}`);
+      return a && evidenceType && trackOf(a) === 'integ' && a.subject === topic.subject && r.groupId === topic.id && r.mode !== 'pct'
+        && isDate(a.date) && a.date >= addCalendarDays(completedAt, -30);
+    });
+    const quizTotal = topicRows.reduce((sum, r) => sum + Number(r.total || 0), 0), quizAnswered = topicRows.reduce((sum, r) => sum + Number(r.total || 0) - Number(r.unanswered || 0), 0), quizCorrect = topicRows.reduce((sum, r) => sum + Number(r.correct || 0), 0);
+    const quizAccuracy = quizTotal >= 5 && quizAnswered ? 100 * quizCorrect / quizAnswered : null;
+    const trackerMastery = scoreOf(progress[topic.id] || {}, phasesFor(phCfg, topic.subject));
+    const nextDue = nextDueDate({ completedAt, attemptNo, rating, trackerMastery, quizAccuracy });
+    const rec = { id: uid(), topicId: topic.id, subject: topic.subject, topicName: topic.name, status: 'completed', attemptNo, response: S.recallText.trim(), rating, completedAt, createdAt: nowISO(), nextDue, evidence: { trackerMastery, quizAccuracy, quizQuestions: quizTotal } };
+    await db.put('recalls', rec); await db.del('recalls', `draft:${topic.id}`);
+    S.recallTopicId = ''; S.recallText = ''; S.recallSubmitted = false;
+    await load(); toast(`Recall saved · next due ${nextDue}`); draw();
+  };
+  const deleteRecallHistory = topic => {
+    if (!confirm(`Delete all Recall attempts and drafts for “${topic.name}”? This cannot be undone.`)) return;
+    run(async () => { for (const r of topicRecalls(topic.id)) await db.del('recalls', r.id); S.recallTopicId = ''; S.recallText = ''; S.recallSubmitted = false; }, 'delete recall history');
+  };
   // Phase columns: stored per subject in settings, so adding a phase adds it to every topic of that subject.
   const savePhases = list => run(() => db.put('settings', { key: 'integPhases', bySubject: { ...(phCfg.bySubject || {}), [S.subj]: normPhases(list) } }), 'INTEG phases');
   const editPhase = (id, patch) => savePhases(phases().map(p => (p.id === id ? { ...p, ...patch } : p)));
@@ -167,9 +213,11 @@ export async function integPage(root) {
       };
       const name = h('input', { class: 'trk-name', value: t.name, 'aria-label': 'Topic name' });
       name.addEventListener('change', () => renameNode(t, name.value));
+      const due = dueForTopic(t.id), dueState = dueStatus(due, today), recallBtn = h('button', { class: 'chip2', onclick: () => openRecall(t) }, 'Recall');
       const cells = [h('th', { scope: 'row', class: 'tp' }, h('div', { class: 'tp-box' }, name, h('button', { class: 'trk-x', 'aria-label': 'Remove ' + t.name, title: 'Remove topic', onclick: () => removeTopic(t) }, '×'))),
         ...ph.map(tick), h('td', { class: 'addc' }),
-        h('td', {}, h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('i', { class: sc >= 100 ? 'ok' : '', style: `width:${sc}%` })), h('b', {}, Math.round(sc) + '%')))];
+        h('td', {}, h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('i', { class: sc >= 100 ? 'ok' : '', style: `width:${sc}%` })), h('b', {}, Math.round(sc) + '%'))),
+        h('td', {}, h('div', { class: 'recall-action' }, recallBtn, due ? h('small', { class: dueState === 'overdue' ? 'recall-overdue' : dueState === 'due' ? 'recall-due' : 'mut' }, `${dueState === 'overdue' ? 'Overdue' : dueState === 'due' ? 'Due today' : 'Next'} · ${due}`) : h('small', { class: 'mut' }, topicRecalls(t.id).some(r => r.status === 'draft') ? 'Draft saved' : 'Not scheduled')) )];
       if (show('discussed')) {
         const talked = h('input', { type: 'checkbox', checked: !!rec.discussedOn, 'aria-label': 'Discussed: ' + t.name });
         talked.addEventListener('change', () => patchProgress(t, { discussedOn: talked.checked ? (rec.discussedOn || today) : '' }));
@@ -190,7 +238,7 @@ export async function integPage(root) {
 
     const head = h('tr', {}, h('th', { scope: 'col', class: 'tp' }, 'Topic'), ...ph.map(phaseHead),
       h('th', { scope: 'col', class: 'addc' }, h('button', { class: 'ph-add', 'aria-label': 'Add a phase column', title: 'Add a phase for every ' + S.subj + ' topic', onclick: addPhase }, '+')),
-      h('th', { scope: 'col' }, 'Progress'), show('discussed') ? h('th', { scope: 'col' }, 'Discussed') : null, show('conf') ? h('th', { scope: 'col' }, 'Confidence') : null, show('review') ? h('th', { scope: 'col' }, 'Review') : null);
+      h('th', { scope: 'col' }, 'Progress'), h('th', { scope: 'col' }, 'Active recall'), show('discussed') ? h('th', { scope: 'col' }, 'Discussed') : null, show('conf') ? h('th', { scope: 'col' }, 'Confidence') : null, show('review') ? h('th', { scope: 'col' }, 'Review') : null);
     const chip = (k, label) => h('button', { class: 'chip2' + (S.filter === k ? ' on' : ''), onclick: () => { S.filter = k; draw(); } }, `${label} ${cnt[k]}`);
     const search = h('input', { type: 'search', class: 'trk-search', placeholder: 'Search topics', value: S.q, 'aria-label': 'Search topics' });
     search.addEventListener('input', () => { S.q = search.value; S.refocus = true; draw(); });
@@ -209,7 +257,30 @@ export async function integPage(root) {
     customTopicInp.addEventListener('keydown', e => { if (e.key === 'Enter') addCustomBtn.click(); });
     const pasteTa = h('textarea', { rows: 4, placeholder: 'One topic per line', 'aria-label': 'Topics, one per line' });
     const doPaste = () => { const list = parseTopicNames(pasteTa.value); if (!list.length) { toast('Paste at least one topic.', 'err'); return; } addTopics(list); };
+    const activeRecallTopic = topicNodes().find(n => n.id === S.recallTopicId);
+    const recallPanel = activeRecallTopic ? (() => {
+      const history = completedRecalls(activeRecallTopic.id), textarea = h('textarea', { rows: 8, class: 'recall-response', 'aria-label': 'Write what you remember about ' + activeRecallTopic.name, placeholder: 'Write or explain the topic from memory before checking your notes…', disabled: S.recallSubmitted }, S.recallText);
+      textarea.addEventListener('input', () => { S.recallText = textarea.value; });
+      textarea.addEventListener('blur', () => saveRecallDraft().catch(e => report(e, 'save recall draft')));
+      const submit = h('button', { class: 'btn-primary', disabled: S.recallSubmitted, onclick: async () => {
+        if (!S.recallText.trim()) { toast('Write what you remember before submitting.', 'err'); return; }
+        try { await saveRecallDraft(); S.recallSubmitted = true; draw(); } catch (e) { report(e, 'submit recall'); }
+      } }, 'Submit recall');
+      const ratings = [['forgot', 'Forgot'], ['partly', 'Partly remembered'], ['got-it', 'Got it']];
+      return h('section', { class: 'panel recall-panel', style: 'margin-bottom:10px' },
+        h('div', { class: 'hrow1', style: 'justify-content:space-between' }, h('h2', {}, 'Recall · ' + activeRecallTopic.name), h('button', { onclick: () => { S.recallTopicId = ''; S.recallSubmitted = false; draw(); } }, 'Close')),
+        h('p', { class: 'mut' }, 'Write what you can remember without opening your notes. Your draft is saved on this device.'),
+        textarea,
+        S.recallSubmitted
+          ? h('div', { class: 'recall-rate' }, h('p', {}, 'Now rate how much you remembered. Reference-note reading and AI comparison are not included in this release.'), ...ratings.map(([v, label]) => h('button', { class: 'chip2', onclick: () => finishRecall(v).catch(e => report(e, 'finish recall')) }, label)))
+          : h('div', { class: 'tool' }, submit),
+        history.length ? h('details', { class: 'more' }, h('summary', {}, `Past recalls (${history.length})`), ...history.slice().reverse().slice(0, 5).map(r => h('article', { class: 'recall-history' },
+          h('b', {}, `${r.completedAt} · ${r.rating === 'got-it' ? 'Got it' : r.rating === 'partly' ? 'Partly remembered' : 'Forgot'}`),
+          h('p', {}, r.response), h('small', { class: 'mut' }, r.nextDue ? `Next due ${r.nextDue}` : 'No next date')))) : null,
+        topicRecalls(activeRecallTopic.id).length ? h('button', { class: 'danger', onclick: () => deleteRecallHistory(activeRecallTopic) }, 'Delete this topic’s recall history') : null);
+    })() : null;
     return h('section', { class: 'panel' },
+      recallPanel,
       h('div', { class: 'hrow1', style: 'margin:0 0 2px' }, h('h2', { style: 'margin:0' }, 'INTEG tracker · ' + S.subj), h('span', { class: 'mut', style: 'font-size:12px' }, `${sum.total} topic(s)`)),
       h('p', { class: 'mut', style: 'margin:0;font-size:12.5px' }, 'One row per topic. Edit a phase name or weight in its column header, or add a phase with +. A topic scores the weight of its ticked phases.'),
       h('div', { class: 'integ-cards' },
@@ -596,5 +667,13 @@ export async function integPage(root) {
       S.tab === 'dashboard' ? dashboardPanel() : S.tab === 'grades' ? gradePanel() : S.tab === 'tracker' ? trackerPanel() : S.tab === 'results' ? resultsPanel() : classPanel()
     ].filter(Boolean));
   };
-  try { await load(); draw(); } catch (e) { report(e, 'integ'); }
+  try {
+    await load();
+    if (S.recallTopicId) {
+      const draft = recalls.find(r => r.id === `draft:${S.recallTopicId}`);
+      S.recallText = draft?.response || '';
+      if (!topicNodes().some(n => n.id === S.recallTopicId)) S.recallTopicId = '';
+    }
+    draw();
+  } catch (e) { report(e, 'integ'); }
 }

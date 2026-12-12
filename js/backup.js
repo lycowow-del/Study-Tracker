@@ -1,7 +1,7 @@
 // Pure backup/CSV/reminder logic (no DOM or IndexedDB) so it can be tested in Node.
 import { isDate } from './sprint2.js';
 import { trackLabel } from './track.js';
-export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan', 'integ', 'coursework', 'classes', 'tasks'];
+export const DATA_STORES = ['meta', 'settings', 'progress', 'subjects', 'nodes', 'flags', 'rounds', 'screenings', 'assessments', 'assessmentRows', 'sessions', 'plan', 'integ', 'coursework', 'classes', 'tasks', 'recalls'];
 const KEY = { meta: 'key', settings: 'key' };
 export function validateBackup(text, curVersion) {
   const out = { ok: false, errors: [], warnings: [], counts: {}, stores: {}, info: {} };
