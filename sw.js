@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline. Bump VERSION on every release so browsers install the update.
 // It never touches IndexedDB, so your study data is unaffected by updates or by clearing this cache.
-const VERSION = '0.44.0';
+const VERSION = '0.44.2';
 const CACHE = 'cpale-tracker-' + VERSION;
 // Every entry must exist in the repo: cache.addAll rejects the whole install if one URL 404s, which silently kills offline mode and update delivery.
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './css/app.css', './css/integ.css', './css/tasks.css',

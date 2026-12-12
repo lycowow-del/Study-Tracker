@@ -277,3 +277,6 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .doc-tools .swatch.on { border-color: #1d3b5c; box-shadow: 0 0 0 2px #fff inset; }
 /* Select tool: only the marks catch the press, so the text under them still selects. */
 .doc-page.tool-select .doc-mark { pointer-events: auto; cursor: pointer; }
+/* Erase tool: every mark takes the press and is removed. */
+.doc-page.tool-eraser .doc-mark { pointer-events: auto; cursor: crosshair; }
+.doc-page.tool-eraser .doc-mark:hover { opacity: .55; }

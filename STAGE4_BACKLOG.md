@@ -540,3 +540,10 @@ Each part gets its own zip. Nothing is built before you approve this design.
 - [x] Tested in the browser on a 1-page PDF: a 3-line highlight stayed after a reload, an ellipse and a note pin drew, Select then Delete removed the ellipse, the write reached IndexedDB and the error log stayed empty.
 
 Open: zoom (pinch or a zoom slider) is not added. Marks work at the current page width. Text selection over a very dense page can be slow on a phone.
+
+### 0.44.2 — underline, erase, steady view (built)
+
+- [x] **Underline fix.** The line now sits under the words, at 90% of the line box, about 2 px thick, instead of across the middle of the line.
+- [x] **Erase tool.** The tool row has **Erase**. Press any mark — highlight, underline, note pin, pen, box or ellipse — and it is removed at once. Undo and Select > Delete still work.
+- [x] **The view no longer jumps.** Marks redraw on their own layer, so the page is not rebuilt. When a full redraw is needed (tool change, Select + Delete), the scroll of `#main` is put back.
+- [x] Checked in the browser: scroll stayed at 300 while switching tool and drawing; an underline stayed under its two lines; Erase removed an underline and an ellipse; the saved record matched the screen; tests pass.

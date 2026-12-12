@@ -13,7 +13,7 @@ export const colorHex = id => (COLORS.find(c => c.id === id) || COLORS[0]).hex;
 
 export const TOOLS = [
   ['select', 'Select'], ['highlight', 'Highlight'], ['underline', 'Underline'],
-  ['note', 'Note'], ['pen', 'Pen'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse']
+  ['note', 'Note'], ['pen', 'Pen'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['eraser', 'Erase']
 ];
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));

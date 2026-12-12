@@ -79,7 +79,15 @@ export async function readerPage(root) {
   let docId = q.get('doc') || '';
   const S = { doc: null, topic: null, passages: [], pages: null, blocks: null, pdf: null, pdfjs: null, html: null, view: 'text', page: 1, picked: new Set(), answer: null, recallId: '', confirm: false, busy: false, compare: null, msg: '', ctrl: null, annots: [], tool: 'select', color: 'yellow', sel: '' };
 
-  const draw = () => { root.replaceChildren(...build()); if (S.view === 'pages' && S.pdf) queueMicrotask(paintPage); };
+  // A redraw must not move the page under the reader: keep the scroll position where it was.
+  // The page scrolls inside #main, so a redraw must put its scrollTop back, not the window's.
+  const draw = () => {
+    const y = root.scrollTop || 0;
+    root.replaceChildren(...build());
+    const back = () => { if (Math.abs(root.scrollTop - y) > 1) root.scrollTop = y; };
+    back();
+    if (S.view === 'pages' && S.pdf) paintPage().then(back);
+  };
   const fail = text => { root.replaceChildren(h('section', { class: 'panel' }, h('h1', {}, 'Notes reader'), h('p', { class: 'err' }, text),
     h('a', { class: 'btnlink', href: topicBack() }, 'Back to the INTEG tracker'))); };
   const isInteg = () => !!(S.topic && S.topic.track === 'integ');
@@ -138,11 +146,22 @@ export async function readerPage(root) {
     }, 350);
   };
 
-  const pushMark = mark => { S.annots = addMark(S.annots, mark); saveAnnots(); draw(); };
+  // Marks redraw on their own layer, so adding one never rebuilds the page or moves the scroll.
+  const renderMarks = () => {
+    const wrap = root.querySelector('.doc-page');
+    if (!wrap) return;
+    const svg = wrap.querySelector('.doc-annots');
+    if (!svg) return;
+    const box = { w: wrap.clientWidth, h: wrap.clientHeight };
+    svg.replaceChildren(...marksOfPage(S.annots, S.page).map(m => markEl(m, box, S.sel === m.id)));
+    const hint = root.querySelector('.doc-tools p');
+    if (hint) hint.textContent = toolHint();
+  };
+  const pushMark = mark => { S.annots = addMark(S.annots, mark); saveAnnots(); renderMarks(); };
   const undoMark = () => {
     const mine = marksOfPage(S.annots, S.page);
     if (!mine.length) { toast('No marks on this page yet.', 'err'); return; }
-    S.annots = dropMark(S.annots, mine[mine.length - 1].id); S.sel = ''; saveAnnots(); draw();
+    S.annots = dropMark(S.annots, mine[mine.length - 1].id); S.sel = ''; saveAnnots(); renderMarks();
   };
   const delMark = () => {
     if (!S.sel) return;
@@ -175,8 +194,9 @@ export async function readerPage(root) {
     if (m.type === 'highlight' || m.type === 'underline') {
       for (const r of m.rects || []) {
         const p = pxRect(r, box);
-        if (m.type === 'highlight') g.append(svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, fill: hex, 'fill-opacity': '0.42', style: 'mix-blend-mode:multiply' }));
-        else g.append(svgEl('rect', { x: p.x, y: p.y + p.h - 2, width: p.w, height: 2, fill: hex }));
+        if (m.type === 'highlight') g.append(svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, fill: hex, 'fill-opacity': '0.38', style: 'mix-blend-mode:multiply' }));
+        // Underline: a thin line just under the words, not across the middle of the line box.
+        else g.append(svgEl('rect', { x: p.x, y: p.y + p.h * 0.9, width: p.w, height: Math.max(2, p.h * 0.09), fill: hex }));
       }
     } else if (m.type === 'pen') {
       const pts = (m.path || []).map(p => { const q = pxPoint(p, box); return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
@@ -222,6 +242,17 @@ export async function readerPage(root) {
       const g = ev.target.closest ? ev.target.closest('.doc-mark') : null;
       if (g) { S.sel = g.getAttribute('data-id'); ev.preventDefault(); draw(); }
     });
+
+    if (S.tool === 'eraser') {
+      svg.addEventListener('pointerdown', ev => {
+        const g = ev.target.closest ? ev.target.closest('.doc-mark') : null;
+        if (!g) return;
+        ev.preventDefault(); ev.stopPropagation();
+        S.annots = dropMark(S.annots, g.getAttribute('data-id'));
+        S.sel = ''; saveAnnots(); renderMarks();
+      });
+      return;
+    }
 
     if (S.tool === 'note') {
       svg.style.pointerEvents = 'auto';
@@ -281,7 +312,6 @@ export async function readerPage(root) {
       }
       start = null; pts = [];
       if (preview) { preview.remove(); preview = null; }
-      draw();
     };
     svg.addEventListener('pointerup', finish);
     svg.addEventListener('pointercancel', finish);
@@ -396,6 +426,7 @@ export async function readerPage(root) {
     highlight: 'Drag over the words. A bar stays on each line of your selection.',
     underline: 'Drag over the words. A line is drawn under each line.',
     note: 'Press the page. Type the note. A pin marks the spot.',
+    eraser: 'Press a mark to remove it. This works for every kind of mark.',
     pen: 'Draw with one finger or the mouse.',
     rect: 'Drag to draw a box.',
     ellipse: 'Drag to draw a circle or oval. Use it to encircle a part.'
