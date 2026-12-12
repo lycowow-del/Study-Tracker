@@ -11,6 +11,7 @@ import { plannerPage } from './planner-view.js';
 import { studyPage } from './study-view.js';
 import { calendarPage } from './calendar.js';
 import { integPage } from './integ-view.js';
+import { readerPage } from './reader-view.js';
 import { tasksPage } from './tasks-view.js';
 import { registerPwa, initOffline } from './pwa.js';
 // Groups keep the three parts of Tickmark apart, so Integ does not read as a CPALE page.
@@ -23,7 +24,8 @@ const GROUPS = [
   ['RESULTS', [['screening','Rate',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
   ['SETTINGS', [['settings','Settings',settings]]]
 ];
-const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt]];
+// The notes reader has no nav link of its own: you reach it from a topic or a recall.
+const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt],['reader','Notes reader',readerPage]];
 addEventListener('error', e => report(e.error || e.message, 'window'));
 addEventListener('unhandledrejection', e => report(e.reason, 'promise'));
 const nav = document.getElementById('nav'), main = document.getElementById('main');

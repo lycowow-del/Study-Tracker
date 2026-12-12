@@ -6,6 +6,9 @@ import { SUBJECTS, progress, kidsOf, filesUnder, markRemoved, restore, nextOrder
 import { activeBlock, daysTo, validateBlocks, tosLabel, isDate } from './sprint2.js';
 import { APP_LABEL as APP_VERSION } from './version.js';
 import { pwaPanel } from './pwa.js';
+import { liveDocs, removeDoc, docsUsage } from './docs.js';
+import { aiCfg, DEFAULT_MODEL, SUGGESTED_MODELS, KEY_SETTING, todayISO } from './gemini.js';
+import { fmtSize } from './doc-text.js';
 const STATUSES = ['Core', 'Optional', 'Visitor', 'Gap', 'Reserved'];
 const bar = p => h('div', { class: 'bar' }, h('i', { style: `width:${p.pct}%` }));
 const ask = (m, d = '') => { const v = prompt(m, d); return v && v.trim() ? v.trim() : null; };
@@ -436,7 +439,7 @@ export async function syllabus(root) {
 // Stage 4.1: visible CPALE catalog from the owner's Notes Reference workbook. The official TOS
 // remains supporting mapping metadata; it never becomes a competing list or grouping tree.
 export async function topics(root) {
-  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '', editId: '', editTitle: '', editCatalogId: '' };
+  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '', editId: '', editTitle: '', editCatalogId: '', openNote: '' };
   let nodes = [], rec = {}, flags = [];
   const load = async () => {
     nodes = await db.all('nodes');
@@ -549,36 +552,49 @@ export async function topics(root) {
         h('div', { class: 'tool' }, select, search,
           h('input', { type: 'text', value: S.newTitle, placeholder: 'Add a topic', 'aria-label': 'New topic title', oninput: e => { S.newTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') addTemporary().catch(x => report(x, 'add temporary topic')); } }),
           h('button', { onclick: () => addTemporary().catch(x => report(x, 'add temporary topic')) }, '+ Add topic'))),
-      h('div', { class: 'topic-catalog' }, ...shown.map(({ g, f, p }) => {
-        const tick = h('input', { type: 'checkbox', checked: !!p.done, 'aria-label': 'Notes made: ' + g.name });
-        tick.addEventListener('change', async () => { try { await save(f.id, { done: tick.checked }); draw(); } catch (e) { report(e, 'save topic coverage'); } });
-        const input = h('input', { type: 'text', class: 'link', placeholder: 'Notes or file link', value: p.link || '', 'aria-label': 'Notes or file link: ' + g.name });
-        input.addEventListener('change', async () => { try { await save(f.id, { link: input.value.trim() }); draw(); } catch (e) { report(e, 'save topic link'); } });
-        const link = h('div', { class: 'lk' }, input), lc = classifyLink(p.link || '');
-        if (lc.kind === 'web') link.append(h('a', { class: 'btnlink', href: lc.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open'));
-        else if (lc.kind === 'desktop') link.append(h('a', { class: 'btnlink', href: lc.href, title: 'Open in the desktop app' }, 'Open in app'));
-        else if (lc.kind === 'local') { const b = h('button', { class: 'warn', title: lc.msg }, 'Copy path'); b.addEventListener('click', async () => { const copied = await copyText(p.link); toast(copied ? 'Path copied. Paste it into Explorer or Finder.' : 'Could not copy the path.', copied ? 'ok' : 'err'); }); link.append(b); }
-        const sections = String(g.tosSections || '').split(/\s*\|\s*/).filter(Boolean), weights = String(g.sectionWeights || '').split(/\s*\|\s*/).filter(Boolean);
-        const tags = sections.map((s, i) => h('span', { class: 'tos', title: `${s} · official TOS section weight${weights[i] ? ': ' + weights[i] : ''}` }, `${s.split(':')[0]}${weights[i] ? ' ' + weights[i] : ''}`));
-        const weightMode = /merged/i.test(g.weightHandling) ? 'MERGE' : /average/i.test(g.weightHandling) ? 'AVERAGE' : '';
-        const comment = h('textarea', { rows: 2, placeholder: 'Your written notes or comments', 'aria-label': 'Written notes: ' + g.name }, p.comment || '');
-        let timer; comment.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => save(f.id, { comment: comment.value }).catch(x => report(x, 'save topic note')), 400); });
-        const details = h('details', {}, h('summary', {}, 'My written notes and flags'), comment,
-          h('div', { class: 'tool' }, 'Flags: ', ...flags.map(flag => { const cb = h('input', { type: 'checkbox', checked: (p.flags || []).includes(flag.id), 'aria-label': flag.name }); cb.addEventListener('change', () => { const current = rec[f.id] || p, currentFlags = current.flags || []; save(f.id, { flags: cb.checked ? [...currentFlags, flag.id] : currentFlags.filter(x => x !== flag.id) }).catch(x => report(x, 'save topic flag')); }); return h('label', {}, cb, ' ', flag.name); })));
-        const editing = S.editId === g.id;
-        const editor = editing ? h('div', { class: 'topic-edit' },
-          h('label', {}, 'Topic ID', h('input', { type: 'text', value: S.editCatalogId, oninput: e => { S.editCatalogId = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
-          h('label', {}, 'Topic name', h('input', { type: 'text', value: S.editTitle, oninput: e => { S.editTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
-          h('button', { onclick: () => saveTopicDetails(g, f).catch(x => report(x, 'edit topic')) }, 'Save'),
-          h('button', { onclick: () => { S.editId = ''; draw(); } }, 'Cancel')) : null;
-        return h('article', { class: 'panel topic-card' }, h('div', { class: 'topic-card-head' }, tick,
-          h('code', {}, g.catalogId), h('strong', {}, g.name),
-          h('button', { onclick: () => { S.editId = g.id; S.editTitle = g.name; S.editCatalogId = g.catalogId; draw(); } }, 'Edit'),
-          h('button', { onclick: () => removeTopic(g, f).catch(x => report(x, 'remove topic')) }, 'Remove'),
-          g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign permanent ID') : null), editor,
-          h('div', { class: 'tool topic-weights' }, ...tags, g.topicWeight != null ? h('span', { class: 'tos', title: `${g.weightHandling || ''}${g.pdfPages ? ' · BOA PDF page ' + g.pdfPages : ''}` }, `Note weight ${(+g.topicWeight * 100).toFixed(2)}%${weightMode ? ' · ' + weightMode : ''}`) : h('span', { class: 'mut' }, 'No mapped TOS weight')),
-          link, details);
-      })));
+      h('div', { class: 'table-scroll' }, h('table', { class: 'topic-table' },
+        h('thead', {}, h('tr', {},
+          h('th', { scope: 'col', style: 'width:26px' }, h('span', { class: 'mut' }, '\u2713')),
+          h('th', { scope: 'col' }, 'ID'), h('th', { scope: 'col' }, 'Topic'),
+          h('th', { scope: 'col' }, 'Official weight'), h('th', { scope: 'col' }, 'Notes or file link'),
+          h('th', { scope: 'col' }, ''))),
+        h('tbody', {}, ...shown.flatMap(({ g, f, p }) => {
+          const tick = h('input', { type: 'checkbox', checked: !!p.done, 'aria-label': 'Notes made: ' + g.name });
+          tick.addEventListener('change', async () => { try { await save(f.id, { done: tick.checked }); draw(); } catch (e) { report(e, 'save topic coverage'); } });
+          const input = h('input', { type: 'text', class: 'link', placeholder: 'Notes or file link', value: p.link || '', 'aria-label': 'Notes or file link: ' + g.name });
+          input.addEventListener('change', async () => { try { await save(f.id, { link: input.value.trim() }); draw(); } catch (e) { report(e, 'save topic link'); } });
+          const link = h('div', { class: 'lk' }, input), lc = classifyLink(p.link || '');
+          if (lc.kind === 'web') link.append(h('a', { class: 'btnlink', href: lc.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open'));
+          else if (lc.kind === 'desktop') link.append(h('a', { class: 'btnlink', href: lc.href, title: 'Open in the desktop app' }, 'Open in app'));
+          else if (lc.kind === 'local') { const b = h('button', { class: 'warn', title: lc.msg }, 'Copy path'); b.addEventListener('click', async () => { const copied = await copyText(p.link); toast(copied ? 'Path copied. Paste it into Explorer or Finder.' : 'Could not copy the path.', copied ? 'ok' : 'err'); }); link.append(b); }
+          const sections = String(g.tosSections || '').split(/\s*\|\s*/).filter(Boolean), weights = String(g.sectionWeights || '').split(/\s*\|\s*/).filter(Boolean);
+          const tags = sections.map((s, i) => h('span', { class: 'tos', title: `${s} \u00b7 official TOS section weight${weights[i] ? ': ' + weights[i] : ''}` }, `${s.split(':')[0]}${weights[i] ? ' ' + weights[i] : ''}`));
+          const weightMode = /merged/i.test(g.weightHandling) ? 'MERGE' : /average/i.test(g.weightHandling) ? 'AVERAGE' : '';
+          const comment = h('textarea', { rows: 2, placeholder: 'Your written notes or comments', 'aria-label': 'Written notes: ' + g.name }, p.comment || '');
+          let timer; comment.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => save(f.id, { comment: comment.value }).catch(x => report(x, 'save topic note')), 400); });
+          const details = h('div', { class: 'topic-notes' }, comment,
+            h('div', { class: 'tool' }, 'Flags: ', ...flags.map(flag => { const cb = h('input', { type: 'checkbox', checked: (p.flags || []).includes(flag.id), 'aria-label': flag.name }); cb.addEventListener('change', () => { const current = rec[f.id] || p, currentFlags = current.flags || []; save(f.id, { flags: cb.checked ? [...currentFlags, flag.id] : currentFlags.filter(x => x !== flag.id) }).catch(x => report(x, 'save topic flag')); }); return h('label', {}, cb, ' ', flag.name); })));
+          const editing = S.editId === g.id;
+          const editor = editing ? h('div', { class: 'topic-edit' },
+            h('label', {}, 'Topic ID', h('input', { type: 'text', value: S.editCatalogId, oninput: e => { S.editCatalogId = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
+            h('label', {}, 'Topic name', h('input', { type: 'text', value: S.editTitle, oninput: e => { S.editTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') saveTopicDetails(g, f).catch(x => report(x, 'edit topic')); } })),
+            h('button', { onclick: () => saveTopicDetails(g, f).catch(x => report(x, 'edit topic')) }, 'Save'),
+            h('button', { onclick: () => { S.editId = ''; draw(); } }, 'Cancel')) : null;
+          const open = S.openNote === g.id;
+          const row = h('tr', { class: p.done ? 'topic-row done' : 'topic-row' },
+            h('td', { class: 'c' }, tick),
+            h('td', {}, h('code', {}, g.catalogId)),
+            h('td', {}, h('b', {}, g.name)),
+            h('td', {}, ...tags, g.topicWeight != null ? h('span', { class: 'tos', title: `${g.weightHandling || ''}${g.pdfPages ? ' \u00b7 BOA PDF page ' + g.pdfPages : ''}` }, `Note ${(+g.topicWeight * 100).toFixed(2)}%${weightMode ? ' ' + weightMode : ''}`) : h('span', { class: 'mut' }, '\u2014')),
+            h('td', {}, link),
+            h('td', { class: 'topic-actions' },
+              h('a', { class: 'btnlink', href: '#/reader?topic=' + encodeURIComponent(f.id), title: 'Read the notes in the app' }, 'Read'),
+              h('button', { class: open ? 'on' : '', title: 'Written notes and flags', onclick: () => { S.openNote = open ? '' : g.id; draw(); } }, 'Notes'),
+              h('button', { onclick: () => { S.editId = g.id; S.editTitle = g.name; S.editCatalogId = g.catalogId; draw(); } }, 'Edit'),
+              h('button', { onclick: () => removeTopic(g, f).catch(x => report(x, 'remove topic')) }, 'Remove'),
+              g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign ID') : null));
+          return (open || editing) ? [row, h('tr', { class: 'topic-extra' }, h('td', { colspan: 6 }, editor, details))] : [row];
+        })))));
     if (!shown.length) root.append(h('p', { class: 'mut' }, all.length ? 'No topics match this filter.' : 'No topics are available for this subject.'));
   };
   await load(); draw();
@@ -676,6 +692,25 @@ export async function settings(root) {
     h('div', { class: 'mut' }, 'Phases of your review year. The block containing today is shown on the Command Center and above the syllabus. Leave a date empty to ignore one. Add or remove blocks as your plan changes; nothing is forced.'),
     blocks.map(blockRow),
     h('div', { class: 'tool' }, h('button', { onclick: addBlock }, '+ Add block')));
+  // Stage 4.3: the note reader keeps its key on this device only.
+  const aiStored = (await db.get('settings', KEY_SETTING)) || {}, ai = aiCfg(aiStored);
+  const docUse = await docsUsage(), docList = await liveDocs();
+  const keyIn = h('input', { type: 'password', value: ai.apiKey, placeholder: 'Paste your Gemini API key', 'aria-label': 'Gemini API key', autocomplete: 'off', style: 'width:280px' });
+  const modelIn = h('input', { type: 'text', value: ai.model, 'aria-label': 'Gemini model', style: 'width:190px' });
+  const saveAi = guard(async () => { await db.put('settings', { key: KEY_SETTING, apiKey: keyIn.value.trim(), model: modelIn.value.trim() || DEFAULT_MODEL, calls: ai.calls }); });
+  const docsPanel = h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Documents and AI compare'),
+    h('div', { class: 'mut' }, 'The key stays in this browser only. It is not in a backup, the ZIP or the repo. Compare sends only your recall answer and the passages you tick.'),
+    h('div', { class: 'tool' }, h('label', {}, 'Gemini key'), keyIn, h('button', { onclick: saveAi }, 'Save key'),
+      ai.apiKey ? h('button', { onclick: guard(async () => { if (confirm('Remove the Gemini key from this device?')) await db.put('settings', { key: KEY_SETTING, apiKey: '', model: ai.model, calls: ai.calls }); }) }, 'Remove key') : null),
+    h('div', { class: 'tool' }, h('label', {}, 'Model'), modelIn, h('button', { onclick: saveAi }, 'Save model'), h('span', { class: 'mut' }, 'Suggested: ' + SUGGESTED_MODELS.join(', '))),
+    h('div', { class: 'mut' }, `Calls today: ${ai.calls.date === todayISO() ? ai.calls.count : 0}`),
+    h('h2', { style: 'margin-top:12px' }, `Note documents (${docList.length})`),
+    h('div', { class: 'mut' }, `Using ${docUse.text} on this device. Copies are kept for offline reading and are not included in the JSON backup.`),
+    docList.length ? h('table', {}, docList.map(d => h('tr', {},
+      h('td', {}, d.name), h('td', {}, d.subject || ''), h('td', {}, fmtSize(d.size)),
+      h('td', {}, h('a', { class: 'btnlink', href: '#/reader?doc=' + encodeURIComponent(d.id) }, 'Open'), ' ',
+        h('button', { onclick: guard(async () => { if (confirm(`Remove "${d.name}" from this device? The file on your computer is not touched.`)) await removeDoc(d.id); }) }, 'Remove')))))
+      : h('div', { class: 'mut' }, 'No documents yet. Add one from an INTEG topic: Tracker > Notes.'));
   const examDate = ((await db.get('settings', 'exam')) || {}).date || '';
   const examIn = h('input', { type: 'date', value: examDate, 'aria-label': 'CPALE exam date' });
   examIn.addEventListener('change', guard(async () => { if (examIn.value && !isDate(examIn.value)) { toast('Enter a valid exam date.', 'err'); return; } await db.put('settings', { key: 'exam', date: examIn.value }); }));
@@ -691,6 +726,7 @@ export async function settings(root) {
     examPanel,
     goalsPanel,
     pwaPanel(),
+    docsPanel,
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, 'Flags'), flags.map(flagRow),
       h('button', { onclick: guard(async () => { const v = ask('New flag name'); if (v) await db.put('flags', { id: 'f' + Date.now().toString(36), name: v, color: '#8b949e', order: flags.length }); }) }, '+ Add flag')),
     h('div', { class: 'panel', style: 'margin-top:10px' }, h('h2', {}, `Recently removed (${gone.length})`),

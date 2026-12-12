@@ -246,13 +246,118 @@ For every approved feature, the final design must also name affected screens/dat
 
 ## 4.3 — In-app PDF/DOCX reading and Gemini comparison
 
-- [ ] Design the supported input flows: explicit local-file selection/import or supported granted file handle; accessible URL where the browser can read it. A pasted Windows path alone is not file access.
-- [ ] Keep source documents outside the app bundle and GitHub. Decide whether the browser reopens the original file each time or optionally keeps an opt-in local copy in IndexedDB; show storage use and provide deletion if copies are supported.
-- [ ] Design in-app PDF and DOCX viewing so users do not need to open Office/PDF apps. Decide how document links associate with a user topic and how page/heading references are stored.
-- [ ] Assess PDF.js and a DOCX reader such as Mammoth as candidates, not locked choices. Define CORS/auth failures and fallback to local selection. Decide separately whether scanned/image-only PDFs need OCR.
-- [ ] By default, opening a document does not send it to an AI provider. On explicit Compare, send only the selected topic's relevant extracted passages and the submitted recall, and show which source was compared.
-- [ ] Decide file size/type limits, large-document extraction behavior, offline behavior, deletion, backup/restore behavior, and whether any optional local copy is included in export. Do not silently bloat existing JSON backups with note files.
-- [ ] Gemini is the intended provider for comparison. Reuse the existing secure service/proxy where practical; never put an API key in public PWA code, a client ZIP, or GitHub. Confirm model, endpoint/hosting, privacy copy, rate/cost limits, and failure behavior before building.
+**Status: design written for review. No feature code until the user approves.**
+
+### What this phase adds
+
+1. Open your note files inside Tickmark, with no Office or PDF app.
+2. Link each document to a topic, with optional page or heading references.
+3. After a Recall answer, press Compare and get feedback from Gemini. Only the passages you pick and your own answer are sent.
+
+### 1. Document store
+
+- New IndexedDB store `docs` (schema migration 10, add only). It is kept out of `DATA_STORES` on purpose: the JSON backup carries no note files. A full reset deletes it by hand.
+- Record: `id`, `topicId`, `track` (`integ` or `cpale`), `subject`, `name`, `type` (`pdf` or `docx`), `size`, `addedAt`, `refs: [{page, label}]`, `copy` (true when the file bytes are kept), `bytes` (Blob, only when `copy` is true).
+- The app never puts a note file in the ZIP, the repo or `data/`.
+
+### 2. Add a document
+
+- On an INTEG topic row and on a CPALE topic row, the link cell gains one button: **Add document**.
+- One input: **Choose a file** from the device. `file://` and `C:\` paths still give today's "Open in app" / "Copy path" result, because a browser cannot read them.
+- The app never fetches a document from a web address or OneDrive. A saved link on the topic row is used only to name the file the reader expects.
+- Checkbox **Keep a copy in this app**. Default: off. Off means the reader asks for the file again next time (a normal browser limit). On means the bytes live in IndexedDB, and Settings shows the total size with a Delete button.
+- On add, ask for one optional page or heading, for example `p. 12 — Receivables`. More references can be added later on the same document.
+
+### 3. Reader
+
+- PDF: PDF.js. DOCX: Mammoth (document → HTML). Both files are bundled in the ZIP and cached by the service worker, so the reader works offline.
+- The reader opens as a page, `#/reader/<docId>`, with: page or section view, a page jump box, the linked topic name, and the reference list.
+- Scanned or image-only PDF: no text is found, so the page shows "No text in this file. It looks scanned. Reading images is not supported yet." OCR is out of scope for this phase.
+- Limits: file 25 MB. DOCX text over about 2 MB is refused with a clear message.
+
+### 4. Compare with Gemini
+
+- Compare is offered only after a Recall answer is submitted. It is never automatic.
+- Flow: open the linked document at its page → tick the passages you want (one checkbox per paragraph or block) → press **Compare**.
+- Before sending, the app shows exactly what leaves the device: your answer, the number of selected passages, and the word count. You can cancel.
+- The result shows four short lists: points you supported, key points you missed, claims that are wrong or unclear, and the page each point came from. The result is saved on the recall record (`compare` field) and can be deleted with the topic's recall history.
+- Offline or failed request: a clear message and a Retry button. Nothing is lost.
+
+### 5. Gemini key and privacy
+
+- The key never goes into app code, the ZIP, the repo or GitHub.
+- Three choices, one must be picked for launch:
+  - **A. Key on this device only.** You paste the key in Settings once. It is stored in this browser's IndexedDB, is not in any backup, and can be deleted there. No account or server needed. The key is readable by anyone who can open this browser profile.
+  - **B. Small proxy you control.** A tiny hosted endpoint holds the key; the app only calls that address. The key never reaches the phone or the browser. Needs one hosted service and a deploy key.
+  - **C. No AI in this phase.** Reader only. Compare comes later.
+- Recommendation: **A** for this phase. It needs no new account, and the key stays off the repo. Move to B if the app is used on a shared device.
+- Default model: `gemini-2.5-flash` (fast and cheap). The model name is a Settings field, so another model can be tried without a new release.
+- Cost guard: one Compare per press, no retry loop, and a visible daily call counter.
+
+### 6. Backup, migration and safety
+
+- Migration 10 creates `docs`. Old backups restore with an empty `docs` store; no data is lost.
+- A kept document copy is **not** in the JSON backup (it would bloat the file). Settings says this in one line, and the copy can always be added again from the original file.
+- Deletion: removing a document removes its copy and its references. Removing a topic asks first when it has documents.
+- Error log covers add, read and compare failures.
+
+### 7. Screens touched
+
+- INTEG topic rows and CPALE topic rows: the link cell.
+- New reader page `#/reader/<docId>`.
+- Settings: "Documents and AI compare" block with the key field, model field, call counter, copy size and Delete.
+- Recall panel: the Compare button and the saved result.
+
+### 8. Acceptance criteria
+
+- [ ] A PDF and a DOCX I choose from my device open and read inside the app on this phone, offline.
+- [ ] The document stays linked to its topic after a reload, with its page or heading reference.
+- [ ] An unreadable web address, an over-size file, a scanned PDF and an offline Compare each show a clear message and change no data.
+- [ ] Compare sends nothing until I press it, and it shows the passages and word count before sending.
+- [ ] The key is not in the ZIP, the repo, the backup file or the exported data.
+- [ ] A backup made before this phase still restores.
+
+### Decisions (answered by the user)
+
+- [x] **Key handling: A.** The user pastes the Gemini key once in Settings. It is stored in this browser's IndexedDB only, is never in a backup, the ZIP, the repo or GitHub, and can be deleted in Settings.
+- [x] **Keep a copy: yes.** A saved document keeps its bytes in IndexedDB, so it opens offline without picking the file again. Settings shows total size and a Delete button.
+- [x] **Scope: INTEG only for now.** Documents and Compare start on INTEG topics. CPALE topics get the same reader after the semester switch, when CPALE becomes the active track.
+- [x] **Device files only.** No OneDrive or URL input. A Windows path still shows Copy path.
+
+### Launch gate
+
+- [x] User approved the design ("Approve, build it"), and the phase is built in 0.42.0.
+
+### 0.42.0 implementation record
+
+- [x] `docs` store (schema 10) keeps the file bytes on the device; `js/docs.js` adds, lists, refs and removes documents.
+- [x] `js/doc-text.js` (pure): file checks, 90-word passage chunks, page and heading labels, word caps, prompt build and JSON parse. Covered by `tests/docs.test.mjs`.
+- [x] `js/reader-view.js` is the reader page `#/reader?topic=<id>` or `#/reader?doc=<id>`: PDF with PDF.js (text passages and a page canvas view), DOCX with Mammoth, reference line, Remove, Replace.
+- [x] PDF.js 4.8.69 and Mammoth 1.8.0 are bundled in `vendor/` and cached by the service worker, so the reader works offline.
+- [x] INTEG Tracker rows have a **Notes** chip that opens the topic's reader; the Recall panel has **Open notes and compare** after submit.
+- [x] Settings has **Documents and AI compare**: key field (device only), model field, calls today, storage used, document list with Open and Remove.
+- [x] Compare sends only your answer and the ticked passages, after a confirm step that shows the word counts. The result is saved on the recall (or the document) and shown as three lists.
+- [x] Answer length is cut at 900 words; passages at 5000 words and 40 passages.
+
+**Checks run:** `node tests/docs.test.mjs` passes; `node tests/plan-rules.test.mjs` passes; every `js/*.js` file passes `node --check`; all 53 service-worker assets exist. In the browser: schema moved to 10 with no errors; Settings shows the panel and two test documents; a DOCX showed 3 passages with their headings; a PDF showed p. 1 and p. 2 plus a rendered page canvas; a tick showed "1 passage(s) ticked"; without a key, Compare warned and sent nothing; both documents survived a reload and the tracker Notes chip opened the reader.
+
+**Not checked:** a real Gemini call. No key was used, so the network path, model name and the result lists are untested. Add the key in Settings and press Compare once to confirm.
+
+### 0.42.1 / 0.42.2 follow-up (built)
+
+- [x] **The reader uses the note you already named on a topic row.** `#/reader?topic=<id>` reads `progress.link` and shows which file it expects. The file is chosen once from this device and kept, so it is not uploaded again. **No web address and no OneDrive fetch:** that stays as agreed, device files only.
+- [x] `linkFileName()` turns a saved path or address into its file name, so the page can say "Your topic row points to FAR-120.docx".
+- [x] Fixed a real bug found here: PDF.js takes ownership of the buffer it is given, which detached the stored bytes. The reader now hands it a copy, so the saved document stays usable.
+- [x] **Topics page is a compact table again.** One row per topic: tick, ID, topic, official weight tag and note weight, notes link, then Read / Notes / Edit / Remove. The written notes and flags open under the row. The card layout is gone.
+- [x] **Read** opens the reader for that topic. The reader's back link returns to Topics for a CPALE topic and to the INTEG tracker for an INTEG topic.
+
+**Checks run (0.42.1):** `tests/docs.test.mjs` and `tests/plan-rules.test.mjs` pass; every changed file passes `node --check`. In the browser: the Topics table shows 77 FAR rows with no card layout; a PDF saved as a topic link opened with p. 1 and p. 2; a DOCX saved as a topic link opened with 3 passages and their headings; a Windows path link showed the path message; **Keep a copy** stored 1064 bytes, and the copy reopened after a reload with no network; the error log stayed empty.
+
+### Still open from this phase
+
+- [ ] CPALE topics get the same reader after the semester switch, as agreed.
+- [ ] Real Gemini call and error cases (bad key, 429, offline) need one manual test with a key.
+- [ ] Scanned PDFs have no OCR: the page says the file has no text.
 
 ## 4.4 — One Workspace Planner, shared time pool, CPALE and INTEG priorities
 
@@ -327,7 +432,7 @@ These items remain in the Stage 3 record. Stage 4 must verify current status and
 - **Open:** status and scope of Testbank, shared sync, OneDrive integration, architecture cleanup, and GitHub deployment follow-up.
 
 
-### Phase 4.3 — Planner rules (shipped in 0.41.0)
+### Phase 4.4 (part 1) — Planner rules (shipped in 0.41.0)
 
 **Approved rules built in this phase:**
 

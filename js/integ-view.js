@@ -214,10 +214,12 @@ export async function integPage(root) {
       const name = h('input', { class: 'trk-name', value: t.name, 'aria-label': 'Topic name' });
       name.addEventListener('change', () => renameNode(t, name.value));
       const due = dueForTopic(t.id), dueState = dueStatus(due, today), recallBtn = h('button', { class: 'chip2', onclick: () => openRecall(t) }, 'Recall');
+      // The topic's own notes live in the reader, so the Recall cell also opens them.
+      const notesBtn = h('a', { class: 'chip2', href: '#/reader?topic=' + encodeURIComponent(t.id), title: 'Open this topic\u2019s notes' }, 'Notes');
       const cells = [h('th', { scope: 'row', class: 'tp' }, h('div', { class: 'tp-box' }, name, h('button', { class: 'trk-x', 'aria-label': 'Remove ' + t.name, title: 'Remove topic', onclick: () => removeTopic(t) }, '×'))),
         ...ph.map(tick), h('td', { class: 'addc' }),
         h('td', {}, h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('i', { class: sc >= 100 ? 'ok' : '', style: `width:${sc}%` })), h('b', {}, Math.round(sc) + '%'))),
-        h('td', {}, h('div', { class: 'recall-action' }, recallBtn, due ? h('small', { class: dueState === 'overdue' ? 'recall-overdue' : dueState === 'due' ? 'recall-due' : 'mut' }, `${dueState === 'overdue' ? 'Overdue' : dueState === 'due' ? 'Due today' : 'Next'} · ${due}`) : h('small', { class: 'mut' }, topicRecalls(t.id).some(r => r.status === 'draft') ? 'Draft saved' : 'Not scheduled')) )];
+        h('td', {}, h('div', { class: 'recall-action' }, notesBtn, recallBtn, due ? h('small', { class: dueState === 'overdue' ? 'recall-overdue' : dueState === 'due' ? 'recall-due' : 'mut' }, `${dueState === 'overdue' ? 'Overdue' : dueState === 'due' ? 'Due today' : 'Next'} · ${due}`) : h('small', { class: 'mut' }, topicRecalls(t.id).some(r => r.status === 'draft') ? 'Draft saved' : 'Not scheduled')) )];
       if (show('discussed')) {
         const talked = h('input', { type: 'checkbox', checked: !!rec.discussedOn, 'aria-label': 'Discussed: ' + t.name });
         talked.addEventListener('change', () => patchProgress(t, { discussedOn: talked.checked ? (rec.discussedOn || today) : '' }));
@@ -272,7 +274,8 @@ export async function integPage(root) {
         h('p', { class: 'mut' }, 'Write what you can remember without opening your notes. Your draft is saved on this device.'),
         textarea,
         S.recallSubmitted
-          ? h('div', { class: 'recall-rate' }, h('p', {}, 'Now rate how much you remembered. Reference-note reading and AI comparison are not included in this release.'), ...ratings.map(([v, label]) => h('button', { class: 'chip2', onclick: () => finishRecall(v).catch(e => report(e, 'finish recall')) }, label)))
+          ? h('div', { class: 'recall-rate' }, h('p', {}, 'Now rate how much you remembered. To check this answer against your notes, open the notes below and press Compare.'), ...ratings.map(([v, label]) => h('button', { class: 'chip2', onclick: () => finishRecall(v).catch(e => report(e, 'finish recall')) }, label)),
+            h('a', { class: 'btnlink', href: '#/reader?topic=' + encodeURIComponent(activeRecallTopic.id) }, 'Open notes and compare'))
           : h('div', { class: 'tool' }, submit),
         history.length ? h('details', { class: 'more' }, h('summary', {}, `Past recalls (${history.length})`), ...history.slice().reverse().slice(0, 5).map(r => h('article', { class: 'recall-history' },
           h('b', {}, `${r.completedAt} · ${r.rating === 'got-it' ? 'Got it' : r.rating === 'partly' ? 'Partly remembered' : 'Forgot'}`),

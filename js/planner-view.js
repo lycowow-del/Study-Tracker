@@ -129,7 +129,8 @@ export async function plannerPage(root) {
     const end = addDays(t, S.horizon - 1);
     const keep = d.ip.items.filter(it => it.date < t || it.date > end || it.manual || it.done);
     const fresh = S.preview.integ.filter(x => x.subject && (x.topics.length || x.recalls.length)).map(x => ({
-      id: `ip:${x.date}`, date: x.date, subject: x.subject, minutes: x.totalMin, kind: 'integ-plan', done: false, manual: false,
+      id: `ip:${x.date}`, date: x.date, subject: x.subject, kind: 'integ-plan', done: false, manual: false,
+      minutes: x.recalls.reduce((a, r) => a + r.minutes, 0) + x.topics.reduce((a, t) => a + t.minutes, 0),
       topics: x.topics.map(y => ({ id: y.id, name: y.name })), recalls: x.recalls.map(y => ({ id: y.id, name: y.name })), createdAt: now
     }));
     await db.put('settings', { key: 'integPlan', items: [...keep, ...fresh] });
@@ -149,12 +150,15 @@ export async function plannerPage(root) {
     const rows = Array.from({ length: S.horizon }, (_, i) => {
       const date = addDays(t, i), alloc = allocateDay({ cfg, date, classes: d.classes, term: d.term });
       const cpale = pv.cpale.filter(p => p.date === date), integ = pv.integ[i];
-      const cpMin = cpale.reduce((a, p) => a + p.minutes, 0), total = cpMin + (integ ? integ.totalMin : 0);
+      const cpMin = cpale.reduce((a, p) => a + p.minutes, 0);
+      // Read the INTEG total from the rows, so an edited minute shows at once. Leftover time stays free.
+      const integMin = integ ? integ.recalls.reduce((a, r) => a + r.minutes, 0) + integ.topics.reduce((a, x) => a + x.minutes, 0) : 0;
+      const total = cpMin + integMin, left = Math.max(0, alloc.freeMin - total);
       return h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--line)' },
         h('div', { class: 'tool', style: 'margin:0 0 4px' },
           h('b', {}, dayLabel(date)),
           h('span', { class: 'mut' }, `${hrs(alloc.freeMin)} free${alloc.classMin ? ` · ${hrs(alloc.classMin)} class` : ''}${alloc.phase === 'cpale' ? ' · CPALE only' : ''}`),
-          h('span', { class: total > alloc.freeMin ? 'recall-overdue' : 'mut' }, `${hrs(total)} planned${total > alloc.freeMin ? ' · over free time' : ''}`)),
+          h('span', { class: total > alloc.freeMin ? 'recall-overdue' : 'mut' }, `${hrs(total)} planned${total > alloc.freeMin ? ' · over free time' : left >= 5 ? ` · ${hrs(left)} still free` : ''}`)),
         cpale.length ? cpale.map(p => h('div', { class: 'frow', style: 'align-items:center' },
           h('span', { class: 'mut' }, 'CPALE ·'),
           h('span', { style: 'flex:1' }, `${p.subject} · ${p.name} · ${p.label}`),

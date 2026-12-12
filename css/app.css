@@ -214,3 +214,36 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 
 .topic-edit{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:10px;padding:10px;background:var(--soft,#f6f5fa);border-radius:8px}.topic-edit label{display:grid;gap:4px;font-size:12px;color:var(--mut)}.topic-edit input{min-width:150px}.topic-card-head button{flex:0 0 auto}
 
+
+/* Stage 4.3 — notes reader */
+.doc-head h1{word-break:break-word}
+.doc-pass{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.doc-pass:hover{background:var(--surface3)}
+.doc-pass input{margin-top:3px;flex:none}
+.doc-pass-meta{flex:none;min-width:52px;color:var(--mut);font-size:11.5px;font-weight:600}
+.doc-pass span:last-child{font-size:13px}
+.doc-page-box{display:flex;justify-content:center;min-height:120px}
+.doc-canvas{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.doc-answer{white-space:pre-wrap;background:var(--surface2);padding:10px;border-radius:10px;font-size:13px}
+.doc-cmp-box{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.doc-cmp b{display:block;margin-top:6px}.doc-cmp.ok b{color:var(--ok)}.doc-cmp.warn b{color:var(--warn)}.doc-cmp.err b{color:var(--err)}
+.doc-cmp ul{margin:4px 0 0 18px;padding:0;font-size:13px}
+.doc-raw{white-space:pre-wrap;font-size:12px;background:var(--surface2);padding:10px;border-radius:10px;overflow:auto}
+.chip2.on{border-color:var(--ac);color:var(--acc);background:#eee8ff}
+
+/* Topics page: compact table rows instead of one card per topic */
+.topic-table{font-size:13px}
+.topic-table th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut);font-weight:700;white-space:nowrap}
+.topic-table td,.topic-table th{padding:5px 6px;vertical-align:middle}
+.topic-table code{font-size:11.5px;color:var(--mut);white-space:nowrap}
+.topic-table .link{min-width:170px;font-size:12.5px;padding:4px 8px}
+.topic-table .lk{display:flex;gap:6px;align-items:center}
+.topic-table .tos{display:inline-block;margin:0 4px 0 0;font-size:10px;background:var(--surface2);border:1px solid var(--line);border-radius:var(--pill);padding:1px 6px}
+.topic-row.done b{color:var(--mut);text-decoration:line-through}
+.topic-row:hover{background:var(--surface3)}
+.topic-actions{white-space:nowrap;text-align:right}
+.topic-actions button,.topic-actions .btnlink{margin-left:4px;padding:3px 8px;font-size:12px}
+.topic-actions button.on{border-color:var(--ac);color:var(--ac);background:#eee8ff}
+.topic-extra td{background:var(--surface3);padding:10px 12px}
+.topic-notes textarea{display:block;width:100%;margin:0 0 8px}
+.topic-table .topic-edit{margin:0}
