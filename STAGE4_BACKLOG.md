@@ -326,3 +326,22 @@ These items remain in the Stage 3 record. Stage 4 must verify current status and
 - **Open:** non-manual INTEG allocation and final cross-track Analytics presentation.
 - **Open:** status and scope of Testbank, shared sync, OneDrive integration, architecture cleanup, and GitHub deployment follow-up.
 
+
+### Phase 4.3 — Planner rules (shipped in 0.41.0)
+
+**Approved rules built in this phase:**
+
+- [x] **INTEG window.** `resolveIntegEnd()` uses the date you type, else the later of the class term end and the last INTEG assessment. Before that date INTEG is first; after it CPALE takes every free hour. An empty date keeps INTEG first.
+- [x] **One allocation rule.** `allocateDay()` gives CPALE its daily slice (default 1 h) and INTEG the rest inside the window. No saved plan reserves or locks hours, so re-planning always starts from free time. `allocateDays()` keeps the CPALE weekly minimum as a warning only; it never cuts INTEG.
+- [x] **Sundays off.** `sundaysOff` forces 0 h on Sunday and the Sunday field shows "off". `DEFAULT_PLAN.hours[0]` is now 0.
+- [x] **One plan, one Suggest, one preview.** The Planner holds both tracks. Each day shows CPALE rows and the INTEG block together, with the day total against free hours.
+- [x] **Day totals are visible and enforced.** `dayLoad()` warns when saved minutes pass the free hours. Editing minutes never silently trims.
+- [x] **Subject by need, not rotation.** `plan-rules.js` scores: class today (100), class yesterday/reinforce (92), class tomorrow (88), nearest assessment within 7 days, then weakest mastery. Subjects with no open topic are skipped, and a subject studied in the last two days gives way. A day with no room uses no turn.
+- [x] **Recalls inside the INTEG day.** Due and overdue recalls take their minutes first (capped at half the block), then new topics fill the rest. Topic and recall length are settings.
+- [x] **Class reinforcement.** A subject with class yesterday is picked to reinforce it, and a class today is studied the same day.
+- [x] **Removed the ranking screen.** The "My order / Weakest first" list with up/down buttons and "no result" rows is gone.
+- [x] **Missed work stays visible.** Missed CPALE and INTEG items stay in the Planner with a re-plan button.
+
+**Checks run:** `node tests/plan-rules.test.mjs` (passes), the 0.40.1 model test still fails at `round trip integ` exactly as it did before this phase, and every route opened in a browser with no console errors and an empty error log.
+
+**Still open from this phase:** ticking an INTEG plan item does not yet write the topic's progress in the Tracker; the INTEG plan and the CPALE plan are shown together but still stored in separate places.

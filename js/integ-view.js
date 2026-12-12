@@ -450,81 +450,9 @@ export async function integPage(root) {
       h('div', { class: 'integ-cards' }, ...SUBJECTS.map(s => card(s, hrs(weeklyHours(classes, s)), 'per week'))));
   };
 
-  // ---- planner: INTEG hours first, CPALE floor kept. Built from the tracker's topics; every suggestion is editable. ----
-  const subjectAvg = id => typeAverage(assess.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.subject === id).map(a => scoreMap.get(a.id))).avg;
-  const today0 = () => localISO();
-  const topicsOf = id => integTopics(nodes, progress, id, phasesFor(phCfg, id), today0());
-  // Ranking score: the tracker's weighted mastery when the subject has topics, else the average of logged results.
-  const subjectScore = id => { const m = subjectMastery(topicsOf(id)); return m != null ? m : subjectAvg(id); };
-  const saveIp = patch => { S.preview = null; run(async () => { await db.put('settings', { key: 'integPlan', ...ip, ...patch }); }, 'integ plan'); };
-  const plannerPanel = () => {
-    const today = localISO(), horizon = S.horizon;
-    const scores = Object.fromEntries(SUBJECTS.map(id => [id, subjectScore(id)]));
-    const ranked = rankSubjects({ subjects: SUBJECTS, scores, mode: ip.mode, order: ip.order });
-    const order = [...ip.order.filter(id => SUBJECTS.includes(id)), ...SUBJECTS.filter(id => !ip.order.includes(id))];
-    const endDay = addDays(today, horizon - 1), inWindow = i => i.date >= today && i.date <= endDay;
-    const topicsBySubject = Object.fromEntries(SUBJECTS.map(id => [id, topicsOf(id)]));
-    // Items you edited or ticked are kept: a new suggestion never overwrites them.
-    const gen = () => { S.preview = buildIntegPlan({ start: today, horizon, cfg: plan, classes, term, subjects: SUBJECTS, scores, order, mode: ip.mode, cpalePlan: cpaleItems, now: new Date().toISOString(), topicsBySubject, keep: ip.items.filter(i => inWindow(i) && (i.manual || i.done)) }); draw(); };
-    const accept = () => run(async () => {
-      const keepOld = ip.items.filter(i => !inWindow(i) || i.manual || i.done);
-      await db.put('settings', { key: 'integPlan', ...ip, items: [...keepOld, ...S.preview.items] }); S.preview = null; toast('INTEG plan saved');
-    }, 'save integ plan');
-    const move = (i, delta) => { const a = [...order]; const j = i + delta; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveIp({ order: a }); };
-    const saved = ip.items.filter(inWindow).sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject));
-    // One editor for a suggested or saved item: subject, minutes and topics can all be overridden by hand.
-    const editor = (i, apply) => {
-      const n = Math.min(4, Math.max(1, Math.round(i.minutes / 30)));
-      const subj = h('select', { 'aria-label': 'Subject for ' + i.date }, SUBJECTS.map(id => h('option', { value: id, selected: id === i.subject }, id)));
-      subj.addEventListener('change', () => apply({ subject: subj.value, topics: pickTopics(topicsOf(subj.value), n).map(t => ({ id: t.id, name: t.name })), manual: true }));
-      const min = h('input', { type: 'number', min: 5, step: 5, value: String(i.minutes), style: 'width:70px', 'aria-label': 'Minutes for ' + i.date });
-      min.addEventListener('change', () => { const v = Math.round(Number(min.value) / 5) * 5; if (!(v >= 5)) { toast('Minutes must be at least 5.', 'err'); draw(); return; } apply({ minutes: v, manual: true }); });
-      const have = new Set((i.topics || []).map(t => t.id));
-      const addable = topicsOf(i.subject).filter(t => !have.has(t.id));
-      const add = h('select', { 'aria-label': 'Add a topic to ' + i.date }, h('option', { value: '' }, '+ topic'), addable.map(t => h('option', { value: t.id }, `${t.name} · ${Math.round(t.score)}%`)));
-      add.addEventListener('change', () => { const t = addable.find(x => x.id === add.value); if (t) apply({ topics: [...(i.topics || []), { id: t.id, name: t.name }], manual: true }); });
-      const chips = (i.topics || []).map(t => h('span', { class: 'chip2' }, t.name + ' ',
-        h('button', { class: 'trk-x', 'aria-label': 'Remove topic ' + t.name, onclick: () => apply({ topics: i.topics.filter(x => x.id !== t.id), manual: true }) }, '×')));
-      return h('div', { class: 'plan-edit' }, h('div', { class: 'tool', style: 'margin:0' }, subj, min, h('span', { class: 'mut' }, 'min'), i.manual ? h('span', { class: 'trk-flag', title: 'You edited this. A new suggestion will not overwrite it.' }, 'edited') : null),
-        h('div', { class: 'plan-topics' }, chips.length ? chips : h('span', { class: 'mut' }, 'No open topic. Add one, or add topics in the Tracker.'), addable.length ? add : null));
-    };
-    const patchSaved = (id, patch) => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.map(x => (x.id === id ? { ...x, ...patch } : x)) }); }, 'integ plan item');
-    const patchPreview = (id, patch) => { S.preview = { ...S.preview, items: S.preview.items.map(x => (x.id === id ? { ...x, ...patch } : x)) }; draw(); };
-    const noteOf = i => encodeURIComponent(i.subject + ' INTEG study' + ((i.topics || []).length ? ': ' + i.topics.map(t => t.name).join(', ') : ''));
-    const itemRow = i => {
-      const box = h('input', { type: 'checkbox', checked: !!i.done, 'aria-label': 'Done: ' + i.subject });
-      box.addEventListener('change', () => patchSaved(i.id, { done: box.checked }));
-      return h('div', { class: 'plan-item' }, box, h('span', {}, i.date.slice(5)), editor(i, p => patchSaved(i.id, p)),
-        h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(i.subject)}&note=${noteOf(i)}` }, 'Start'),
-        h('button', { 'aria-label': 'Remove plan item', onclick: () => run(async () => { await db.put('settings', { key: 'integPlan', ...ip, items: ip.items.filter(x => x.id !== i.id) }); }, 'remove integ plan item') }, '×'));
-    };
-    const pv = S.preview;
-    const pvRow = d => {
-      const it = pv.items.find(x => x.date === d.date);
-      return h('div', { class: 'plan-item' }, h('b', { style: 'min-width:58px' }, d.date.slice(5)),
-        it ? editor(it, p => patchPreview(it.id, p)) : h('span', { class: 'mut' }, d.kept ? 'Your saved item stays.' : 'No room today.'),
-        h('span', { class: 'mut' }, `free ${(d.freeMin / 60).toFixed(1)} h · CPALE ${(d.used / 60).toFixed(1)} h · room ${(d.room / 60).toFixed(1)} h`),
-        it ? h('button', { 'aria-label': 'Drop this day from the plan', onclick: () => { S.preview = { ...pv, items: pv.items.filter(x => x.id !== it.id) }; draw(); } }, '×') : null);
-    };
-    return h('section', { class: 'panel' },
-      h('h2', {}, 'INTEG planner'),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'Classes come first. INTEG takes its daily budget, the CPALE floor stays free, and the rest goes to CPALE. One subject a day; each day lists the weakest open topics from your Tracker. Change any suggestion by hand.'),
-      h('div', { class: 'tool' }, h('button', { class: S.horizon === 7 ? 'on' : '', onclick: () => { S.horizon = 7; draw(); } }, '7 days'),
-        h('button', { class: S.horizon === 14 ? 'on' : '', onclick: () => { S.horizon = 14; draw(); } }, '2 weeks'),
-        h('span', { style: 'flex:1' }),
-        h('button', { class: ip.mode === 'order' ? 'on' : '', onclick: () => saveIp({ mode: 'order' }) }, 'My order'),
-        h('button', { class: ip.mode === 'weakest' ? 'on' : '', onclick: () => saveIp({ mode: 'weakest' }) }, 'Weakest first')),
-      ip.mode === 'weakest'
-        ? h('div', { class: 'tool' }, h('span', { class: 'mut' }, 'Ranked by lowest tracker mastery (or logged result if a subject has no topics): '), ...ranked.map((id, i) => h('span', { class: 'chip2' }, `${i + 1}. ${id}${scores[id] == null ? '' : ' · ' + fmt(scores[id]) + '%'}`)))
-        : h('div', { class: 'order-list' }, ...order.map((id, i) => h('div', { class: 'order-item' }, h('b', {}, id), h('span', { class: 'mut' }, scores[id] == null ? 'no data' : fmt(scores[id]) + '%'),
-          h('button', { onclick: () => move(i, -1), disabled: i === 0, title: 'Move up' }, '↑'), h('button', { onclick: () => move(i, 1), disabled: i === order.length - 1, title: 'Move down' }, '↓')))),
-      h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: gen }, pv ? 'Suggest again' : `Suggest a plan for the next ${horizon} days`)),
-      pv ? h('div', { class: 'panel', style: 'margin-top:8px' }, h('h3', {}, 'Suggested INTEG plan (not saved yet)'),
-        ...pv.days.map(pvRow),
-        h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: accept }, 'Accept and save this plan'), h('button', { onclick: () => { S.preview = null; draw(); } }, 'Discard'))) : null,
-      h('h3', { style: 'margin-top:14px' }, 'Saved INTEG plan'),
-      saved.length ? saved.map(itemRow) : h('p', { class: 'mut' }, 'No saved INTEG plan yet. Suggest one, then accept it.'));
-  };
+
+  // The INTEG plan lives in the Planner now, not here. These helpers still feed the tracker and results.
+  const topicsOf = id => integTopics(nodes, progress, id, phasesFor(phCfg, id), localISO());
 
   // ---- month calendar: tasks, assessments, classes and term dates ----
   const shiftMonth = (month, delta) => { const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + delta, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
