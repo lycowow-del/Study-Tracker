@@ -30,7 +30,7 @@ export async function plannerPage(root) {
     for (const s of SUBJECTS) {
       const groups = screenGroups(d.nodes, s); if (!groups.length) continue;
       const res = analyze({ groups, items: ev.items, excluded: ev.excluded, cA: d.cA, cS: d.cS, now });
-      subjects.push({ id: s, topics: res.per.map(p => ({ gid: p.g.group.id, name: p.g.group.name, size: p.g.size, ticked: p.g.files.filter(f => isDone(f.id)).length, S: p.S, tos: p.g.group.tos })) });
+      subjects.push({ id: s, topics: res.per.map(p => ({ gid: p.g.group.id, name: `${p.g.group.catalogId ? p.g.group.catalogId + ' · ' : ''}${p.g.group.name}`, size: p.g.size, ticked: p.g.files.filter(f => isDone(f.id)).length, S: p.S, tos: p.g.group.tos })) });
       const hasScr = res.selfRated > 0;
       for (const r of recommend({ per: res.per, cS: d.cS, cA: d.cA, now, hasScreening: hasScr, subject: s }).items.filter(r => r.kind === 'retest')) due.push({ id: r.id, subject: s, name: r.title, priority: r.priority });
     }
@@ -60,7 +60,7 @@ export async function plannerPage(root) {
       h('div', { class: 'fieldgrid', style: 'margin-top:16px' },
         h('label', { class: 'field' }, h('span', {}, 'Days per subject block'), num(cfg.blockDays, 1, 14, true, v => save({ blockDays: v }), 'Block days', 'days')),
         h('label', { class: 'field' }, h('span', {}, 'Spaced-review minutes a day'), num(cfg.reviewMinutes, 0, 240, true, v => save({ reviewMinutes: v }), 'Review minutes', 'min')),
-        h('label', { class: 'field' }, h('span', {}, 'Focus subtopics a day'), num(cfg.focus, 1, 8, true, v => save({ focus: v }), 'Focus subtopics'))),
+        h('label', { class: 'field' }, h('span', {}, 'Focus note topics a day'), num(cfg.focus, 1, 8, true, v => save({ focus: v }), 'Focus note topics'))),
       h('div', { class: 'mut', style: 'margin-top:12px' }, 'Defaults are placeholders: weekdays 3 h, Saturday 4 h, Sunday 2 h. Set your real availability, and 0 for days off.'),
       h('div', { class: 'mut', style: 'margin-top:6px' }, 'Classes from INTEG reduce these hours. The plan uses only the free hours after classes, inside the class term.'),
       h('div', { class: 'fieldgrid', style: 'margin-top:16px' },
@@ -132,9 +132,9 @@ export async function plannerPage(root) {
       pv ? h('div', { class: 'panel', style: 'margin-bottom:8px' }, h('h2', {}, 'Suggested plan (not saved yet)'),
         pv.days.length ? [...pv.days.map(day => h('div', { style: 'margin:6px 0' }, h('b', {}, `${DOW[new Date(day.date + 'T00:00:00Z').getUTCDay()]} ${day.date.slice(5)} · ${hrs(day.hours * 60)} free${day.classMin ? ` (${hrs(day.classMin)} class)` : ''}${day.subject ? ' · ' + day.subject : ''}`),
           ...day.items.map(i => previewRow(day, i, false)), ...day.reviews.map(r => previewRow(day, r, true)),
-          !day.items.length && !day.reviews.length ? h('div', { class: 'mut' }, 'Nothing to study: every subtopic is at or above Strong.') : null)),
+          !day.items.length && !day.reviews.length ? h('div', { class: 'mut' }, 'Nothing to study: every note topic is at or above Strong.') : null)),
           h('div', { class: 'mut' }, 'Edit the minutes or remove a row before you save.'),
-          h('div', { class: 'mut' }, `Subject time split by need: ${pv.shares.map(s => `${s.subject} ${(100 * s.share).toFixed(0)}%`).join(' · ') || 'none'}. Subtopics are ranked by (Strong cut-off minus score) x notes files, with less priority for time already planned. Unscreened subtopics count as if at the Weak cut-off. This is a suggestion, not a prediction.`),
+          h('div', { class: 'mut' }, `Subject time split by need: ${pv.shares.map(s => `${s.subject} ${(100 * s.share).toFixed(0)}%`).join(' · ') || 'none'}. Note topics are ranked by (Strong cut-off minus score) x notes files, with less priority for time already planned. Unrated note topics count as if at the Weak cut-off. This is a suggestion, not a prediction.`),
           h('div', { class: 'tool' }, h('button', { class: 'btn-primary', onclick: accept }, 'Accept and save this plan'), h('button', { onclick: () => { S.preview = null; draw(); } }, 'Discard'))]
           : h('div', { class: 'mut' }, `No free study days in the next ${S.horizon} days. Set your available hours in Plan settings, or check the class term.`)) : null,
       missed.length ? h('div', { class: 'panel', style: 'margin-bottom:8px;border-color:var(--err)' }, h('h2', {}, `Missed or unfinished (${missed.length})`), ...missed.map(item),
@@ -149,7 +149,7 @@ export async function plannerPage(root) {
     const gp = generatePlan({ start: t, cfg: d.cfg, subjects, due: [], cS: d.cS, classes: d.classes, term: d.term, horizon: S.horizon, cpalePlan: d.plan });
     return P('Time allocation by subject', h('table', {}, h('tr', {}, ['Subject', 'Share of need', 'Planned (next 7 days)', 'Logged (last 7 days)'].map(x => h('th', {}, x))),
       SUBJECTS.map(s => { const sh = gp.shares.find(x => x.subject === s); return h('tr', {}, h('td', {}, s), h('td', {}, sh ? (100 * sh.share).toFixed(0) + '%' : '–'), h('td', {}, plannedBy[s] ? hrs(plannedBy[s]) : '–'), h('td', {}, by[s] ? hrs(by[s]) : '–')); })),
-      h('div', { class: 'mut' }, 'Share of need = each subject\'s total (Strong cut-off minus score) x notes files, as a percent of all subjects with something left to improve. Subjects with no syllabus yet show a dash.'));
+      h('div', { class: 'mut' }, 'Share of need = each subject\'s total (Strong cut-off minus score) x notes files, as a percent of all subjects with something left to improve. Subjects with no topics yet show a dash.'));
   };
 
   // One planner, two scopes. The INTEG side keeps the existing rule: INTEG takes its budget
@@ -225,3 +225,4 @@ export async function plannerPage(root) {
   };
   try { await load(); draw(); } catch (e) { report(e, 'planner'); }
 }
+

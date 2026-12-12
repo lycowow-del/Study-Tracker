@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import { h, toast, report } from './ui.js';
-import { syllabus, settings, personal } from './views.js';
+import { topics, settings, personal } from './views.js';
 import { dashboardPage } from './dashboard.js';
 import { screening } from './screening.js';
 import { assessments } from './assessments.js';
@@ -18,7 +18,7 @@ import { registerPwa, initOffline } from './pwa.js';
 const GROUPS = [
   ['WORKSPACE', [['study','Study',studyPage],['tasks','Tasks',tasksPage],['calendar','Calendar',calendarPage]]],
   ['INTEG', [['integ','INTEG',integPage]]],
-  ['CPALE', [['dashboard','Overview',dashboardPage],['syllabus','Syllabus',syllabus],['planner','Planner',plannerPage]]],
+  ['CPALE', [['dashboard','Overview',dashboardPage],['syllabus','Topics',topics],['planner','Planner',plannerPage]]],
   ['PERSONAL', [['personal','Personal',personal]]],
   ['RESULTS', [['screening','Rate',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
   ['SETTINGS', [['settings','Settings',settings]]]

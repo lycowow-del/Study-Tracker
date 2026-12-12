@@ -145,7 +145,7 @@ export function matchTopics(groups, topics) {
     if (!hits.length) continue;
     hits.forEach(t => used.add(t.id));
     const integ = r1(hits.reduce((a, t) => a + t.score, 0) / hits.length);
-    rows.push({ name: g.name, cpale: g.S == null ? null : g.S, integ, combined: g.S == null ? integ : r1((g.S + integ) / 2), n: hits.length });
+    rows.push({ id: g.catalogId || '', name: g.name, cpale: g.S == null ? null : g.S, integ, combined: g.S == null ? integ : r1((g.S + integ) / 2), n: hits.length });
   }
   return { rows, unmatched: topics.filter(t => !used.has(t.id)) };
 }

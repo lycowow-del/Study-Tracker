@@ -7,7 +7,7 @@ import { addDays, freeHours, classHoursOn } from './planner.js';
 import { normTask, inTerm, classEntries } from './tasks.js';
 import { trackOf, entriesForType, typeAverage } from './track.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
-import { OPTIONAL_COLS, summarize, stagesOf, scoreOf, needsReview, reviewReason, statusOf, withStage, parseTopicNames, phasesFor, normPhases, weightTotal, balanceWeights, newPhaseId, integTopics, subjectMastery, pickTopics } from './integ-topics.js';
+import { OPTIONAL_COLS, summarize, stagesOf, scoreOf, needsReview, reviewReason, statusOf, withStage, parseTopicNames, phasesFor, normPhases, weightTotal, balanceWeights, newPhaseId, integTopics, subjectMastery, pickTopics, normName } from './integ-topics.js';
 import { isDate } from './sprint2.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -105,6 +105,12 @@ export async function integPage(root) {
   const rootNode = () => myNodes().find(n => n.kind === 'topic' && !n.parent) || null;
   const phases = () => phasesFor(phCfg, S.subj);
   const topicNodes = () => myNodes().filter(n => n.kind === 'file').sort((a, b) => (a.order || 0) - (b.order || 0));
+  const syllabusTopics = () => nodes.filter(n => n.subject === S.subj && nodeTrack(n) === 'cpale' && n.kind === 'group' && !n.removedAt)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+  const availableSyllabusTopics = () => {
+    const used = new Set(topicNodes().map(n => normName(n.name)));
+    return syllabusTopics().filter(n => !used.has(normName(n.name)));
+  };
   const nowISO = () => new Date().toISOString();
   const ensureRoot = async () => {
     const r = rootNode();
@@ -189,9 +195,18 @@ export async function integPage(root) {
     const search = h('input', { type: 'search', class: 'trk-search', placeholder: 'Search topics', value: S.q, 'aria-label': 'Search topics' });
     search.addEventListener('input', () => { S.q = search.value; S.refocus = true; draw(); });
     if (S.refocus) { S.refocus = false; queueMicrotask(() => { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }); }
-    const newTopicInp = h('input', { type: 'text', placeholder: 'New topic, press Enter to add', 'aria-label': 'New topic name' });
-    const addBtn = h('button', { class: 'btn-primary', onclick: () => { const v = newTopicInp.value.trim(); if (!v) { toast('Type a topic name.', 'err'); return; } addTopics([v]); } }, '+ Add topic');
-    newTopicInp.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
+    const syllabusChoices = availableSyllabusTopics();
+    const topicSelect = h('select', { class: 'trk-topic-select', 'aria-label': 'Choose an unused topic from the CPALE syllabus', disabled: !syllabusChoices.length },
+      h('option', { value: '' }, syllabusChoices.length ? 'Choose a topic from the CPALE syllabus' : 'No unused syllabus topics available'),
+      ...syllabusChoices.map(n => h('option', { value: n.id }, n.ref ? `${n.ref} · ${n.name}` : n.name)));
+    const addFromSyllabus = h('button', { class: 'btn-primary', disabled: !syllabusChoices.length, onclick: () => {
+      const selected = syllabusChoices.find(n => n.id === topicSelect.value);
+      if (!selected) { toast('Choose a syllabus topic first.', 'err'); return; }
+      addTopics([selected.name]);
+    } }, '+ Add topic');
+    const customTopicInp = h('input', { type: 'text', placeholder: 'Enter a custom topic name', 'aria-label': 'Custom INTEG topic name' });
+    const addCustomBtn = h('button', { onclick: () => { const v = customTopicInp.value.trim(); if (!v) { toast('Type a topic name.', 'err'); return; } addTopics([v]); } }, '+ Add custom topic');
+    customTopicInp.addEventListener('keydown', e => { if (e.key === 'Enter') addCustomBtn.click(); });
     const pasteTa = h('textarea', { rows: 4, placeholder: 'One topic per line', 'aria-label': 'Topics, one per line' });
     const doPaste = () => { const list = parseTopicNames(pasteTa.value); if (!list.length) { toast('Paste at least one topic.', 'err'); return; } addTopics(list); };
     return h('section', { class: 'panel' },
@@ -210,7 +225,8 @@ export async function integPage(root) {
       total === 100 ? null : h('p', { class: 'mut', style: 'margin:6px 0 0' }, 'Weights do not add to 100%, so scores are shown against the total you set. Balance them to keep the percentages simple.'),
       tn.length ? h('div', { class: 'table-scroll' }, h('table', { class: 'integ-table trk' }, h('thead', {}, head), h('tbody', {}, rows.length ? rows.map(topicRow) : h('tr', {}, h('td', { colspan: 9, class: 'mut' }, 'No topic matches this filter.')))))
         : h('div', { class: 'trk-empty' }, h('b', {}, 'No topics yet.'), h('div', { class: 'mut' }, 'INTEG starts empty. Add your first topic below, or paste a list.')),
-      h('div', { class: 'trk-add' }, newTopicInp, addBtn),
+      h('div', { class: 'trk-add' }, topicSelect, addFromSyllabus),
+      h('details', { class: 'more' }, h('summary', {}, 'Add a custom topic'), h('div', { class: 'trk-add' }, customTopicInp, addCustomBtn)),
       h('details', { class: 'more', style: 'margin-top:8px' }, h('summary', {}, 'Paste many topics at once'), h('div', { class: 'trk-paste' }, pasteTa, h('button', { onclick: doPaste }, 'Add these topics'))));
   };
 

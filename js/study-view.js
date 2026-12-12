@@ -20,7 +20,7 @@ export async function studyPage(root) {
   const form = { date: localISO(), subject: initialSubject, track: initialTrack, minutes: '', activity: param('activity') || STUDY_ACTIVITIES[0], gid: param('gid'), note: param('note') || param('title') || '' };
   const load = async () => { nodes = await db.all('nodes'); sessions = await db.all('sessions'); timer = await db.get('settings', 'timer'); };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
-  const nodeName = id => (nodes.find(n => n.id === id) || {}).name || '';
+  const nodeName = id => { const n = nodes.find(x => x.id === id); return n ? `${n.catalogId ? n.catalogId + ' · ' : ''}${n.name}` : ''; };
   const groups = () => screenGroups(nodes, form.subject);
   const assessmentLink = (subject, gid) => `#/assessments?new=1&subj=${encodeURIComponent(subject)}${gid ? `&gid=${encodeURIComponent(gid)}` : ''}`;
   const pick = (key, options, change, aria) => {
@@ -67,10 +67,10 @@ export async function studyPage(root) {
       h('div', { class: 'planner-fields study-setup' },
         h('label', {}, 'Track', pick('track', [['cpale', 'CPALE'], ['integ', 'INTEG']], null, 'Track')),
         h('label', {}, 'Subject', pick('subject', SUBJECTS.map(s => [s, s]), () => { form.gid = ''; setSubj(form.subject); draw(); }, 'Subject')),
-        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, g.group.name])], null, 'Topic')),
+        h('label', {}, 'Topic', pick('gid', [['', 'No topic selected'], ...gs.map(g => [g.group.id, `${g.group.catalogId ? g.group.catalogId + ' · ' : ''}${g.group.name}`])], null, 'Topic')),
         h('label', {}, 'What are you doing?', pick('activity', STUDY_ACTIVITIES.map(a => [a, a]), null, 'Activity')),
         h('label', {}, 'Session recap', bind('note', 'text', { placeholder: 'What did you cover?' }))),
-      h('p', { class: 'mut' }, 'A session recap records what you did today. Topic resources and permanent notes stay in Syllabus.'));
+      h('p', { class: 'mut' }, 'A session recap records what you did today. Topic resources and your written notes stay in Topics.'));
   };
 
   const log = () => {

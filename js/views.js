@@ -433,6 +433,97 @@ export async function syllabus(root) {
   await load(); draw();
 }
 
+// Stage 4.1: visible CPALE catalog from the owner's Notes Reference workbook. The official TOS
+// remains supporting mapping metadata; it never becomes a competing list or grouping tree.
+export async function topics(root) {
+  const S = { subj: curSubj, filter: 'all', q: '', newTitle: '' };
+  let nodes = [], rec = {}, flags = [];
+  const load = async () => {
+    nodes = await db.all('nodes');
+    rec = Object.fromEntries((await db.all('progress')).map(x => [x.id, x]));
+    flags = (await db.all('flags')).sort((a, b) => a.order - b.order);
+  };
+  const save = async (id, patch) => {
+    const old = rec[id] || { id, done: false, link: '', comment: '', flags: [] };
+    const next = { ...old, ...patch, updatedAt: new Date().toISOString() };
+    await db.put('progress', next); rec[id] = next;
+  };
+  const addTemporary = async () => {
+    const title = S.newTitle.trim(); if (!title) { toast('Enter a topic title first.', 'err'); return; }
+    const temp = `tmp:${S.subj}:${Date.now().toString(36)}`, rootId = `t:${S.subj}:notes`, groupId = `g:${S.subj}:catalog:${temp}`;
+    const siblings = nodes.filter(n => n.kind === 'group' && n.subject === S.subj && n.catalogId && !n.removedAt);
+    const order = Math.max(-1, ...siblings.map(n => n.order)) + 1;
+    const common = { catalogId: temp, sourceSheet: S.subj, sourceRow: order, tosSections: '', sectionWeights: '', weightHandling: 'Unmapped new topic', topicWeight: null, pdfPages: '', mappingDecision: 'New in-app topic' };
+    await db.putMany('nodes', [
+      { id: groupId, subject: S.subj, kind: 'group', parent: rootId, code: temp, name: title, order, status: '', tags: '', note: '', removedAt: null, temporaryId: true, ...common },
+      { id: temp, subject: S.subj, kind: 'file', parent: groupId, code: temp, name: title, order: 0, status: 'Core', tags: '', note: '', removedAt: null, temporaryId: true, ...common }
+    ]);
+    S.newTitle = ''; await load(); draw();
+  };
+  const commitTemporary = async g => {
+    const prefix = `${S.subj}-`, used = new Set(nodes.filter(n => n.subject === S.subj && n.catalogId).map(n => n.catalogId));
+    const max = Math.max(0, ...[...used].map(id => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length)) ? Number(id.slice(prefix.length)) : 0));
+    let number = max ? max + 10 : 10; while (used.has(prefix + number)) number += 10;
+    const id = prefix + number, oldFileId = g.catalogId, oldGroupId = g.id, file = nodes.find(n => n.id === oldFileId);
+    if (!file) return;
+    const group = { ...g, id: `g:${S.subj}:catalog:${id}`, catalogId: id, code: id, temporaryId: false };
+    const leaf = { ...file, id, parent: group.id, catalogId: id, code: id, temporaryId: false };
+    const prog = rec[oldFileId]; if (prog) { await db.put('progress', { ...prog, id }); await db.del('progress', oldFileId); }
+    const rows = (await db.all('assessmentRows')).filter(x => x.groupId === oldGroupId);
+    for (const r of rows) { const next = { ...r, id: `${r.assessmentId}|${group.id}`, groupId: group.id }; await db.put('assessmentRows', next); await db.del('assessmentRows', r.id); }
+    for (const s of await db.all('sessions')) if (s.gid === oldGroupId) await db.put('sessions', { ...s, gid: group.id });
+    for (const p of await db.all('plan')) if (p.gid === oldGroupId) { const next = { ...p, id: `p:${p.date}:${p.subject}:${group.id}`, gid: group.id }; await db.put('plan', next); await db.del('plan', p.id); }
+    const timer = await db.get('settings', 'timer'); if (timer && timer.gid === oldGroupId) await db.put('settings', { ...timer, gid: group.id });
+    await db.putMany('nodes', [group, leaf]); await db.del('nodes', oldGroupId); await db.del('nodes', oldFileId);
+    await load(); toast(`${id} assigned. Its TOS mapping is blank until reviewed.`); draw();
+  };
+  const rows = () => nodes.filter(n => n.kind === 'group' && n.subject === S.subj && n.catalogId && !n.removedAt)
+    .sort((a, b) => a.order - b.order).map(g => ({ g, f: nodes.find(n => n.id === g.catalogId && !n.removedAt), p: rec[g.catalogId] || {} })).filter(x => x.f);
+  const draw = () => {
+    root.replaceChildren();
+    const all = rows(), q = S.q.trim().toLowerCase();
+    const shown = all.filter(({ g, f, p }) => (S.filter === 'all' || !!p.done === (S.filter === 'done')) &&
+      (!q || `${g.code} ${g.name} ${g.tosSections}`.toLowerCase().includes(q)));
+    const count = all.filter(x => x.p.done).length;
+    const subj = SUBJECTS.find(x => x === S.subj);
+    const search = h('input', { type: 'search', value: S.q, placeholder: 'Find a note topic', 'aria-label': 'Find a note topic' });
+    search.addEventListener('input', () => { const value = search.value, caret = search.selectionStart; S.q = value; draw(); const next = root.querySelector('input[type="search"]'); next?.focus(); next?.setSelectionRange(caret, caret); });
+    const select = h('select', {}, [['all', 'All topics'], ['todo', 'Notes not made'], ['done', 'Notes made']].map(([v, l]) => h('option', { value: v, selected: S.filter === v }, l)));
+    select.addEventListener('change', () => { S.filter = select.value; draw(); });
+    root.append(h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = curSubj = id; draw(); } }, id))),
+      h('h1', {}, 'Topics: ' + subj),
+      h('section', { class: 'panel' }, h('h2', {}, `Lecture notes made: ${count} of ${all.length} (${all.length ? Math.round(count * 100 / all.length) : 0}%)`),
+        h('p', { class: 'mut' }, 'This is your flat Notes Reference list in workbook order. The weight tags are reference links to the official TOS; repeated section weights are shown separately.'),
+        h('div', { class: 'tool' }, select, search,
+          h('input', { type: 'text', value: S.newTitle, placeholder: 'Add a topic', 'aria-label': 'New topic title', oninput: e => { S.newTitle = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') addTemporary().catch(x => report(x, 'add temporary topic')); } }),
+          h('button', { onclick: () => addTemporary().catch(x => report(x, 'add temporary topic')) }, '+ Add topic'))),
+      h('div', { class: 'topic-catalog' }, ...shown.map(({ g, f, p }) => {
+        const tick = h('input', { type: 'checkbox', checked: !!p.done, 'aria-label': 'Notes made: ' + g.name });
+        tick.addEventListener('change', async () => { try { await save(f.id, { done: tick.checked }); draw(); } catch (e) { report(e, 'save topic coverage'); } });
+        const input = h('input', { type: 'text', class: 'link', placeholder: 'Notes or file link', value: p.link || '', 'aria-label': 'Notes or file link: ' + g.name });
+        input.addEventListener('change', async () => { try { await save(f.id, { link: input.value.trim() }); draw(); } catch (e) { report(e, 'save topic link'); } });
+        const link = h('div', { class: 'lk' }, input), lc = classifyLink(p.link || '');
+        if (lc.kind === 'web') link.append(h('a', { class: 'btnlink', href: lc.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open'));
+        else if (lc.kind === 'desktop') link.append(h('a', { class: 'btnlink', href: lc.href, title: 'Open in the desktop app' }, 'Open in app'));
+        else if (lc.kind === 'local') { const b = h('button', { class: 'warn', title: lc.msg }, 'Copy path'); b.addEventListener('click', async () => { const copied = await copyText(p.link); toast(copied ? 'Path copied. Paste it into Explorer or Finder.' : 'Could not copy the path.', copied ? 'ok' : 'err'); }); link.append(b); }
+        const sections = String(g.tosSections || '').split(/\s*\|\s*/).filter(Boolean), weights = String(g.sectionWeights || '').split(/\s*\|\s*/).filter(Boolean);
+        const tags = sections.map((s, i) => h('span', { class: 'tos', title: `${s} · official TOS section weight${weights[i] ? ': ' + weights[i] : ''}` }, `${s.split(':')[0]}${weights[i] ? ' ' + weights[i] : ''}`));
+        const weightMode = /merged/i.test(g.weightHandling) ? 'MERGE' : /average/i.test(g.weightHandling) ? 'AVERAGE' : '';
+        const comment = h('textarea', { rows: 2, placeholder: 'Your written notes or comments', 'aria-label': 'Written notes: ' + g.name }, p.comment || '');
+        let timer; comment.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => save(f.id, { comment: comment.value }).catch(x => report(x, 'save topic note')), 400); });
+        const details = h('details', {}, h('summary', {}, 'My written notes and flags'), comment,
+          h('div', { class: 'tool' }, 'Flags: ', ...flags.map(flag => { const cb = h('input', { type: 'checkbox', checked: (p.flags || []).includes(flag.id), 'aria-label': flag.name }); cb.addEventListener('change', () => { const current = rec[f.id] || p, currentFlags = current.flags || []; save(f.id, { flags: cb.checked ? [...currentFlags, flag.id] : currentFlags.filter(x => x !== flag.id) }).catch(x => report(x, 'save topic flag')); }); return h('label', {}, cb, ' ', flag.name); })));
+        return h('article', { class: 'panel topic-card' }, h('div', { class: 'topic-card-head' }, tick,
+          h('code', {}, g.catalogId), h('strong', {}, g.name), h('span', { class: 'mut' }, p.done ? 'Notes made' : 'Not made yet'),
+          g.temporaryId ? h('button', { onclick: () => commitTemporary(g).catch(x => report(x, 'assign topic ID')) }, 'Assign permanent ID') : null),
+          h('div', { class: 'tool topic-weights' }, ...tags, g.topicWeight != null ? h('span', { class: 'tos', title: `${g.weightHandling || ''}${g.pdfPages ? ' · BOA PDF page ' + g.pdfPages : ''}` }, `Note weight ${(+g.topicWeight * 100).toFixed(2)}%${weightMode ? ' · ' + weightMode : ''}`) : h('span', { class: 'mut' }, 'No mapped TOS weight')),
+          link, details);
+      })));
+    if (!shown.length) root.append(h('p', { class: 'mut' }, all.length ? 'No topics match this filter.' : 'No topics are available for this subject.'));
+  };
+  await load(); draw();
+}
+
 export async function settings(root) {
   const meta = Object.fromEntries((await db.all('meta')).map(m => [m.key, m.value]));
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;

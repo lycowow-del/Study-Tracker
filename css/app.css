@@ -208,3 +208,6 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .calendar-block-dates{font-size:.9rem;font-weight:650;margin-top:6px}
 .calendar-block .calendar-section-head{align-items:center}
 .calendar-block .calendar-count{white-space:nowrap}
+
+.topic-catalog{display:grid;gap:10px;margin-top:12px}.topic-card{margin:0;padding:12px}.topic-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.topic-card-head strong{flex:1 1 300px}.topic-weights{margin:8px 0;flex-wrap:wrap}.topic-card details{margin-top:8px}.topic-card textarea{display:block;width:100%;margin-top:8px}.topic-card .link{max-width:100%}
+

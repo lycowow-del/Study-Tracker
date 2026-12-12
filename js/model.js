@@ -50,6 +50,28 @@ export function syllabusNodes(subject, spec) {
   });
   return out;
 }
+// The reviewed Notes Reference catalog is a flat list. Each entry is represented internally as a
+// screening group plus one leaf so the existing ratings, assessment and planner logic all share
+// the same stable catalog ID without displaying a second hierarchy.
+export function catalogNodes(items) {
+  const out = [];
+  for (const subject of SUBJECTS) {
+    const rows = items.filter(x => x.subject === subject).sort((a, b) => a.sourceRow - b.sourceRow);
+    if (!rows.length) continue;
+    const rootId = `t:${subject}:notes`;
+    out.push({ id: rootId, subject, kind: 'topic', parent: null, code: '', name: subject, order: 0, status: '', tags: '', note: '', removedAt: null });
+    rows.forEach((r, i) => {
+      const group = `g:${subject}:catalog:${r.id}`;
+      const meta = { catalogId: r.id, sourceSheet: r.sourceSheet, sourceRow: r.sourceRow, tosSections: r.tosSections,
+        sectionWeights: r.sectionWeights, weightHandling: r.weightHandling, topicWeight: r.topicWeight, pdfPages: r.pdfPages,
+        mappingDecision: r.mappingDecision };
+      out.push({ id: group, subject, kind: 'group', parent: rootId, code: r.id, name: r.title, order: i, status: '', tags: '', note: '', removedAt: null, ...meta });
+      out.push({ id: r.id, subject, kind: 'file', parent: group, code: r.id, ref: '', name: r.title, tos: r.topicWeight,
+        order: 0, status: 'Core', tags: '', note: '', removedAt: null, ...meta });
+    });
+  }
+  return out;
+}
 export function kidsOf(nodes) {
   const m = new Map();
   for (const n of nodes) {
@@ -203,7 +225,7 @@ export const todayNum = (now = new Date()) => Math.floor(Date.parse(localISO(now
 const LEGACY_CODE = /^\d{1,2}(\.\d{1,2})?$/;
 export function applyBlockCodes(nodes, { force = false } = {}) {
   const kids = kidsOf(nodes), changed = [];
-  const ok = n => force || !n.code || LEGACY_CODE.test(String(n.code));
+  const ok = n => !n.catalogId && (force || !n.code || LEGACY_CODE.test(String(n.code)));
   const put = (n, code) => {
     if (!n || String(n.code || '') === code) return;
     if (!ok(n)) return;

@@ -17,7 +17,7 @@ export async function screening(root) {
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const rating = id => { const v = Number((prog[id] || {}).self); return Number.isInteger(v) && v >= 1 && v <= 10 ? v : null; };
 
-  // Every leaf in the subject, in syllabus order, with its depth for indentation.
+  // Every note topic in the reviewed workbook order, with its catalog ID as the stable rating key.
   const units = () => {
     const out = [], kids = kidsOf(nodes.filter(n => nodeTrack(n) === 'cpale'));
     for (const t of (kids.get('root:' + S.subj) || [])) {
@@ -36,9 +36,9 @@ export async function screening(root) {
     root.append(
       h('div', { class: 'tabs' }, SUBJECTS.map(id => h('button', { class: id === S.subj ? 'on' : '', onclick: () => { S.subj = id; setSubj(id); draw(); } }, id))),
       h('h1', {}, 'Rate: ' + S.subj),
-      h('p', { class: 'mut', style: 'margin-top:0' }, 'How confident are you in each subtopic? 1 means no idea, 10 means you could teach it. This is your own rating, so there is nothing to sit and no test to pass. Rate the rows you know, come back to the rest later. A row can be rated even when it holds smaller rows underneath it.'));
+      h('p', { class: 'mut', style: 'margin-top:0' }, 'Rate your confidence in each note topic from 1 (no idea) to 10 (could teach it). This is your own rating; it is not a test.'));
 
-    if (!U.length) { root.append(h('p', { class: 'mut' }, 'This subject has no subtopics yet. Add them in Syllabus first.')); return; }
+    if (!U.length) { root.append(h('p', { class: 'mut' }, 'This subject has no topics yet. Add them in Topics first.')); return; }
 
     const pct = U.length ? Math.round(100 * rated.length / U.length) : 0;
     root.append(h('section', { class: 'panel' },
@@ -46,7 +46,7 @@ export async function screening(root) {
         h('strong', {}, `${rated.length} of ${U.length} rated`),
         h('span', { class: 'mut' }, U.length - rated.length ? `${U.length - rated.length} left` : 'all done')),
       h('div', { class: 'bar', style: 'height:10px' }, h('i', { style: `width:${pct}%` })),
-      h('div', { class: 'mut', style: 'margin-top:8px' }, 'Your ratings count as light evidence in Analytics. A quiz or assessment you log later becomes the stronger evidence for that subtopic, so a good rating never hides a weak result.'),
+      h('div', { class: 'mut', style: 'margin-top:8px' }, 'Your ratings count as light evidence in Analytics. A quiz or assessment you log later becomes the stronger evidence for that note topic, so a good rating never hides a weak result.'),
       h('div', { class: 'tool' }, h('span', { class: 'mut' }, 'Show:'), ...[['all', 'Everything'], ['low', 'Rated 1–4'], ['unrated', 'Not rated yet']].map(([k, l]) => h('button', { class: S.only === k ? 'on' : '', onclick: () => { S.only = k; draw(); } }, l)))));
 
     const rowsFor = U.filter(u => {
@@ -54,9 +54,9 @@ export async function screening(root) {
       if (S.only === 'low') { const r = rating(u.node.id); return r != null && r <= 4; }
       return true;
     });
-    if (!rowsFor.length) { root.append(h('p', { class: 'mut' }, S.only === 'unrated' ? 'Every subtopic is rated.' : 'Nothing here yet.')); return; }
+    if (!rowsFor.length) { root.append(h('p', { class: 'mut' }, S.only === 'unrated' ? 'Every note topic is rated.' : 'Nothing here yet.')); return; }
 
-    const tbl = h('table', { class: 'scr' }, h('tr', {}, ['Subtopic', 'Code', 'Confidence', 'As a percent', ''].map(x => h('th', {}, x))));
+    const tbl = h('table', { class: 'scr' }, h('tr', {}, ['Note topic', 'Tickmark ID', 'Confidence', 'As a percent', ''].map(x => h('th', {}, x))));
     let lastTopic = null;
     for (const u of rowsFor) {
       if (u.topic.id !== lastTopic) { lastTopic = u.topic.id; tbl.append(h('tr', { class: 'tr-topic' }, h('td', { colspan: 5 }, u.topic.name))); }
@@ -72,7 +72,8 @@ export async function screening(root) {
         h('td', {}, sel), h('td', { class: 'mut' }, cur == null ? '–' : selfPct(cur) + '%'),
         h('td', { class: 'mut' }, cur != null && cur <= 4 ? 'practice this soon' : '')));
     }
-    root.append(h('section', { class: 'panel', style: 'margin-top:12px' }, h('h2', {}, 'Rate each subtopic'), tbl));
+    root.append(h('section', { class: 'panel', style: 'margin-top:12px' }, h('h2', {}, 'Rate each note topic'), tbl));
   };
   await load(); draw();
 }
+

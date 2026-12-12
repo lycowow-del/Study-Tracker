@@ -1,7 +1,7 @@
 import { DATA_STORES } from './backup.js';
 import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN, normPlanCfg } from './planner.js';
-import { syllabusNodes, applyBlockCodes, SEED_SYLLABI, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
+import { catalogNodes, applyBlockCodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
 const NAME = 'cpale-tracker', VERSION = 8;
 // Ordered migrations: each adds structure only and never deletes user data.
@@ -84,7 +84,7 @@ export async function seed() {
     await putMany('flags', DEFAULT_FLAGS);
     await put('meta', { key: 'seeded2', value: new Date().toISOString() });
   }
-  await seedSyllabi();
+  await seedTopicCatalog();
   await numberCodes();
 }
 // One-time move of the sheet's numbers ("3.0", "2.1") to chart-of-accounts blocks (3000, 3100).
@@ -99,16 +99,20 @@ async function numberCodes() {
     await put('meta', { key: 'numbered1', value: new Date().toISOString() });
   } catch (e) { await logError(e, 'numbering'); }
 }
-// Separate flag, so a profile seeded before the syllabi existed still gets them on next load.
-// Nodes go in by deterministic id, so a second run changes nothing, and ticks live in their own
-// store, so no existing progress is touched. Reset clears both flags, so a fresh start re-seeds.
-async function seedSyllabi() {
-  if (await get('meta', 'seeded3')) return;
-  const data = await (await fetch('data/syllabi.json')).json();
-  const nodes = [];
-  for (const s of SEED_SYLLABI) if (data.subjects[s]) nodes.push(...syllabusNodes(s, data.subjects[s]));
-  await putMany('nodes', nodes);
-  await put('meta', { key: 'seeded3', value: new Date().toISOString() });
+// Stage 4.1: use the reviewed Notes Reference crosswalk as the visible CPALE catalog. Existing
+// CPALE rows are test data: soft-hide that old tree, preserve unrelated INTEG nodes, and seed the
+// flat catalog with stable IDs. Progress and assessment stores are not migrated to different IDs.
+async function seedTopicCatalog() {
+  if (await get('meta', 'seededCatalog41')) return;
+  const items = await (await fetch('data/topic-catalog.json')).json();
+  if (!Array.isArray(items) || items.length !== 198) throw new Error('The reviewed topic catalog must contain 198 active topics.');
+  const ids = items.map(x => String(x.id || ''));
+  if (new Set(ids).size !== ids.length || items.some(x => !SUBJECTS.includes(x.subject) || !x.title || !String(x.id).startsWith(x.subject + '-')))
+    throw new Error('The reviewed topic catalog has missing, duplicated, or invalid subject-prefixed IDs.');
+  const now = new Date().toISOString();
+  const old = (await all('nodes')).filter(n => n.track !== 'integ' && !n.removedAt).map(n => ({ ...n, removedAt: now, removedBy: 'stage4.1-catalog' }));
+  await putMany('nodes', [...old, ...catalogNodes(items)]);
+  await put('meta', { key: 'seededCatalog41', value: now });
 }
 export const clear = n => req(st(n, 'readwrite').clear());
 export async function logError(e, ctx = '') {

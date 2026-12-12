@@ -22,10 +22,10 @@ export async function assessments(root) {
     const kids = kidsOf(nodes.filter(n => n.subject === S.subj && nodeTrack(n) === track)), out = [];
     for (const t of kids.get('root:' + S.subj) || []) {
       if (track === 'integ') { for (const topic of kids.get(t.id) || []) if (topic.kind === 'file') out.push({ id: topic.id, label: topic.name }); }
-      else { for (const g of kids.get(t.id) || []) if (g.kind === 'group') out.push({ id: g.id, label: `${t.name} › ${g.name}` }); }
+      else { for (const g of kids.get(t.id) || []) if (g.kind === 'group') out.push({ id: g.id, label: g.catalogId ? `${g.catalogId} · ${g.name}` : `${t.name} › ${g.name}` }); }
     }
     return out; };
-  const gname = id => { const n = nodes.find(x => x.id === id); return n ? n.name : '(removed subtopic)'; };
+  const gname = id => { const n = nodes.find(x => x.id === id); return n ? (n.catalogId ? `${n.catalogId} · ${n.name}` : n.name) : '(removed topic)'; };
   const tname = id => (types.find(t => t.id === id) || { name: '(removed type)' }).name;
   const blank = () => ({ id: null, subject: S.subj, track: param('track') === 'integ' ? 'integ' : 'cpale', name: '', typeId: (toolsFor(types, S.subj, param('typeId')).find(t => t.id === param('typeId')) || toolsFor(types, S.subj)[0] || {}).id || '', date: today(), time: '', minutes: '', difficulty: '', attemptKind: 'first', attemptNo: 1, expected: '', notes: '', correctiveAction: '', errorCounts: {}, rows: [], scheduled: false });
   const fromRec = a => ({ ...a, minutes: a.minutes ?? '', expected: a.expected ?? '', time: a.time || '', errorCounts: { ...a.errorCounts }, scheduled: !!a.scheduled || !(rowsBy.get(a.id) || []).length,
@@ -62,7 +62,7 @@ export async function assessments(root) {
         ...(r.mode === 'pct' ? [inp('pct', 80, 'Percent')] : [inp('correct', 70, 'Correct'), inp('unanswered', 90, 'Unanswered'), inp('total', 70, 'Total')]),
         h('button', { onclick: () => { d.rows.splice(i, 1); drawRows(); } }, '✕'));
     }));
-    const addSel = h('select', {}, h('option', { value: '' }, '+ Add subtopic…'), ...groupsOf().map(g => h('option', { value: g.id }, g.label)));
+    const addSel = h('select', {}, h('option', { value: '' }, '+ Add topic…'), ...groupsOf().map(g => h('option', { value: g.id }, g.label)));
     addSel.addEventListener('change', () => { if (addSel.value && !d.rows.some(r => r.groupId === addSel.value)) { d.rows.push({ groupId: addSel.value, mode: 'count', correct: '', total: '', unanswered: '', pct: '' }); drawRows(); } addSel.value = ''; });
     drawRows(); upd();
     const ecs = cats.map(c => { const x = h('input', { type: 'number', min: 0, step: 1, value: d.errorCounts[c.id] ?? '' }); x.addEventListener('input', () => { d.errorCounts[c.id] = x.value; }); return fld(c.name, x); });
@@ -73,7 +73,7 @@ export async function assessments(root) {
         fld('Track', trk), fld('Expected score % (before checking)', bind('expected', 'number', { min: 0, max: 100 })),
         h('label', {}, sched, ' Scheduled (no score yet)')),
       d.scheduled ? h('p', { class: 'mut' }, 'This is a dated event. It shows on the calendar and in Results, but it does not count as zero or feed the grade until you add the score.') : null,
-      h('h2', {}, d.scheduled ? 'Subtopic breakdown (optional)' : 'Subtopic breakdown (required)'), rowsBox, h('div', {}, addSel, groupsOf().length ? '' : h('span', { class: 'mut' }, ' No topics in this subject yet. Add them in Syllabus first.')),
+      h('h2', {}, d.scheduled ? 'Topic breakdown (optional)' : 'Topic breakdown (required)'), rowsBox, h('div', {}, addSel, groupsOf().length ? '' : h('span', { class: 'mut' }, ' No topics in this subject yet. Add them in Topics first.')),
       h('h2', {}, 'Mistakes by category (counts)'), h('div', { class: 'frow' }, ecs),
       fld('Notes', ta('notes')), fld('Corrective action', ta('correctiveAction')),
       h('div', { class: 'tool' }, h('button', { onclick: save }, 'Save'), h('button', { onclick: () => { S.draft = null; draw(); } }, 'Cancel')));
