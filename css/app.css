@@ -263,3 +263,17 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .doc-sheet ul, .doc-sheet ol { margin: 4px 0 4px 18px; padding: 0; }
 .doc-sheet li { margin: 2px 0; }
 .doc-sheet em { font-style: italic; }
+
+/* Page view: text layer, marks and the tool row. */
+.doc-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.doc-canvas { display: block; width: 100%; height: 100%; }
+.doc-textlayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; }
+.doc-textlayer span { position: absolute; color: transparent; white-space: pre; transform-origin: 0 0; font-family: sans-serif; cursor: text; }
+.doc-textlayer span::selection { background: rgba(40,110,220,.28); }
+.doc-annots { position: absolute; inset: 0; pointer-events: none; }
+.doc-mark.sel rect, .doc-mark.sel circle, .doc-mark.sel polyline, .doc-mark.sel ellipse { stroke: #e67e22 !important; stroke-width: 2 !important; stroke-dasharray: 3 2; }
+.doc-tools .tool { flex-wrap: wrap; gap: 6px; }
+.doc-tools .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #cbd5dd; padding: 0; cursor: pointer; }
+.doc-tools .swatch.on { border-color: #1d3b5c; box-shadow: 0 0 0 2px #fff inset; }
+/* Select tool: only the marks catch the press, so the text under them still selects. */
+.doc-page.tool-select .doc-mark { pointer-events: auto; cursor: pointer; }

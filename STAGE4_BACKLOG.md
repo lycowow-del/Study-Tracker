@@ -456,3 +456,87 @@ These items remain in the Stage 3 record. Stage 4 must verify current status and
 - [x] **Word notes open as a page, not as a form.** A DOCX now has two views. **Document** (the default) shows the file like Word does: headings, the two-column table layout, green section bars and bullet lists, on a white sheet. **Text passages** keeps the tick list for the compare. A PDF opens in **Page view** (the real page) and still has **Text passages**.
 - [x] The document HTML is cleaned first: no scripts, links, images or inline handlers reach the page.
 - [x] Still device files only. A OneDrive or web link is not fetched.
+
+## Phase 4.6 — Text recognition and annotation in page view
+
+**Decision (user):** the notes are typed in Word and saved as PDF, so the PDF already holds real text. **OCR is not built.** Section 2 and build step 4.6c stay on the shelf, in case you ever scan a page.
+
+Reference: Adobe Acrobat Reader and Edge PDF reader. Everything stays on the device. Nothing is sent anywhere, not even for OCR.
+
+### 1. Text layer (the base for every tool)
+
+- A PDF page draws two layers: the canvas (pixels) and a text layer (spans).
+- Text layer source, in order:
+  1. The page's own text from PDF.js (`getTextContent`). Most notes have it already.
+  2. **OCR** when the page has little or no text (a scanned page).
+- Spans are placed with the item transform, scaled to the page width, and made selectable with `user-select: text`. A text selection gives rectangles (one per line of the range), so highlight and underline follow the words exactly.
+- New module `js/text-layer.js` (pure): `itemsToSpans(items)`, `ocrToSpans(words, pageSize)`, `normalizeRects`, `rectsFromSelection(range, host)`. Tested in `tests/text-layer.test.mjs`.
+
+### 2. OCR (scanned pages)
+
+- Engine: **tesseract.js 7**, fully local. Files bundled in `vendor/tesseract/`:
+  - `worker.min.js` (about 100 KB)
+  - `tesseract-core-lstm.wasm.js` + `.wasm` and the SIMD build (about 2.9 MB each; the worker picks one)
+  - `lang/eng.traineddata.gz` (fast English, about 2 MB)
+  - total about 6 MB, cached by the service worker after the first use
+- Flow: **Recognize text on this page**, or **Recognize all pages** with a progress bar and Cancel. Each page renders at 2× width into an offscreen canvas, OCR runs in a worker, word boxes become spans. The result is saved in the document record (`ocr: { <page>: { words, at, engine } }`), so a page is recognized once.
+- The page shows "Recognized text · 412 words" and the text layer becomes selectable.
+- If the page already has text, the button says "This page already has text" and no OCR runs.
+- Limits: English only for now; handwritten text is not read; OCR of a dense page takes about 3 to 10 seconds on a phone.
+- The OCR files count toward the ZIP size: the upload goes from about 900 KB to about 7 MB.
+
+### 3. Annotation tools
+
+- Toolbar above the page: **Select · Highlight · Underline · Note · Pen · Rectangle · Ellipse** plus a colour picker (yellow, green, pink, blue). Nothing is active by default.
+- **Highlight / Underline**: select text with the tool on, the app keeps the line rectangles, draws them under the text (multiply blend for the highlight), and saves them.
+- **Note**: press the page, a small box opens; type; it shows as a pin. Press the pin to read or edit it.
+- **Pen**: freehand strokes, smooth path, pressure ignored.
+- **Rectangle / Ellipse**: drag to draw. Ellipse gives the "encircle" look.
+- **Undo**, **Delete** (toolbar), and **Clear page** in a menu. Delete removes the selected mark; press a mark with Select to select it.
+- All annotations are drawn on an SVG layer over the page, so they zoom and scroll with it and stay sharp.
+- Coordinates are stored **normalised** (0 to 1 of the page box), so the same marks line up at any screen size and any zoom.
+- Record: saved in the document record as
+  `annots: [{ id, page, type, color, rects: [[x,y,w,h], …], path: [{x,y}, …], note, createdAt }]`.
+  Save is debounced and written to `docs`, so it needs no migration.
+- A page badge shows the mark count. The Topics row can show "3 marks" later.
+
+### 4. Screens and links
+
+- Page view gets: the toolbar, the page, the note pins, and "Recognize text" when the page has no text.
+- No new route. The reader is still `#/reader?doc=<id>` or `#/reader?topic=<id>`.
+- Touch: one finger draws when a tool is active, scrolls when Select is active. Pinch zoom keeps working.
+
+### 5. Data, backup and privacy
+
+- Annotations live in the `docs` store, so a JSON backup does **not** carry them (same rule as the note files).
+- OCR runs locally in a worker. No key, no Gemini, no network after the first load of the OCR files from the app itself.
+- Removing the document removes its marks too (one confirm says so).
+
+### 6. Acceptance
+
+1. A scan-only PDF: press **Recognize text on this page**; words appear, a highlight over a sentence stays on the line after a reload.
+2. A normal PDF: select a sentence with Highlight on; a yellow box follows the words; Undo removes it.
+3. Pen, rectangle and ellipse marks stay in place after a reload, a zoom change and a phone rotation.
+4. A note pin saves text, reopens with the text, and deletes.
+5. The error log stays empty, and the app works with the network off after the first OCR.
+6. The OCR files load from `vendor/`, never from a CDN (check the network panel).
+
+### 7. Build order
+
+- 4.6a: text layer for digital PDFs, Highlight, Underline, Undo, delete (0.44.0).
+- 4.6b: Note, Pen, Rectangle, Ellipse, colours (0.45.0).
+- 4.6c: OCR for scanned pages (0.46.0).
+
+Each part gets its own zip. Nothing is built before you approve this design.
+
+### 4.6a and 4.6b — built in 0.44.0
+
+- [x] **Text layer.** Each page draws selectable spans over the page pixels, from the PDF's own text. Nothing is sent.
+- [x] **Highlight and Underline** on a text selection. One bar per line, merged.
+- [x] **Note** pin with text, **Pen**, **Rectangle** and **Ellipse** (encircle).
+- [x] Four colours, **Undo**, and **Select then Delete** for one mark.
+- [x] Positions are stored between 0 and 1 of the page box in `docs.annots`. A reload, a resize or a phone rotation keeps every mark on the same words.
+- [x] New module `js/annots.js` with 11 unit checks (`node tests/annots.test.mjs`).
+- [x] Tested in the browser on a 1-page PDF: a 3-line highlight stayed after a reload, an ellipse and a note pin drew, Select then Delete removed the ellipse, the write reached IndexedDB and the error log stayed empty.
+
+Open: zoom (pinch or a zoom slider) is not added. Marks work at the current page width. Text selection over a very dense page can be slow on a phone.

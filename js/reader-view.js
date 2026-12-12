@@ -6,6 +6,14 @@ import { h, toast } from './ui.js';
 import { addDocument, docsOfTopic, getDoc, linkFileName, removeDoc, saveDocBytes, saveRefs, topicLink } from './docs.js';
 import { passagesFromPages, selectPassages, limitPassages, buildComparePrompt, wordCount, parseCompare, refsText, fmtSize } from './doc-text.js';
 import { aiCfg, KEY_SETTING, compareWithGemini, todayISO } from './gemini.js';
+import { COLORS, TOOLS, colorHex, normRect, pxRect, normPoint, pxPoint, simplifyPath, cornerBox, newId, addMark, dropMark, marksOfPage, pageMarkCount, mergeRects } from './annots.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
 
 const hashQuery = () => new URLSearchParams((String(location.hash).split('?')[1] || ''));
 
@@ -69,7 +77,7 @@ export async function readerPage(root) {
   const q = hashQuery();
   const wantTopic = q.get('topic') || '';
   let docId = q.get('doc') || '';
-  const S = { doc: null, topic: null, passages: [], pages: null, blocks: null, pdf: null, html: null, view: 'text', page: 1, picked: new Set(), answer: null, recallId: '', confirm: false, busy: false, compare: null, msg: '', ctrl: null };
+  const S = { doc: null, topic: null, passages: [], pages: null, blocks: null, pdf: null, pdfjs: null, html: null, view: 'text', page: 1, picked: new Set(), answer: null, recallId: '', confirm: false, busy: false, compare: null, msg: '', ctrl: null, annots: [], tool: 'select', color: 'yellow', sel: '' };
 
   const draw = () => { root.replaceChildren(...build()); if (S.view === 'pages' && S.pdf) queueMicrotask(paintPage); };
   const fail = text => { root.replaceChildren(h('section', { class: 'panel' }, h('h1', {}, 'Notes reader'), h('p', { class: 'err' }, text),
@@ -93,6 +101,7 @@ export async function readerPage(root) {
     S.view = doc.kind === 'pdf' ? 'pages' : 'doc';
     if (doc.kind === 'pdf') {
       const pdfjs = await import('../vendor/pdf.min.mjs');
+      S.pdfjs = pdfjs;
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
       // PDF.js takes ownership of the buffer it is given, so hand it a copy. The stored copy stays usable.
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(doc.data.slice(0)) }).promise;
@@ -100,7 +109,7 @@ export async function readerPage(root) {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        pages.push({ page: i, lines: linesFromItems(content.items) });
+        pages.push({ page: i, lines: linesFromItems(content.items), items: content.items });
         page.cleanup();
       }
       S.pdf = pdf; S.pages = pages;
@@ -117,6 +126,184 @@ export async function readerPage(root) {
     if (!S.passages.length) S.msg = 'No text was found in this file. It looks scanned or image-only. Reading images is not supported yet.';
   }
 
+  // Every change of a mark is kept in the document record. Writes are grouped, not per pixel.
+  let saveT = null;
+  const saveAnnots = () => {
+    if (!S.doc) return;
+    S.doc = { ...S.doc, annots: S.annots };
+    clearTimeout(saveT);
+    saveT = setTimeout(async () => {
+      try { await db.put('docs', { ...S.doc, annots: S.annots }); }
+      catch (e) { toast('Could not save the marks: ' + (e.message || e), 'err'); }
+    }, 350);
+  };
+
+  const pushMark = mark => { S.annots = addMark(S.annots, mark); saveAnnots(); draw(); };
+  const undoMark = () => {
+    const mine = marksOfPage(S.annots, S.page);
+    if (!mine.length) { toast('No marks on this page yet.', 'err'); return; }
+    S.annots = dropMark(S.annots, mine[mine.length - 1].id); S.sel = ''; saveAnnots(); draw();
+  };
+  const delMark = () => {
+    if (!S.sel) return;
+    S.annots = dropMark(S.annots, S.sel); S.sel = ''; saveAnnots(); draw();
+  };
+
+  // Text spans over the page pixels: the page's own text, so a selection follows the words.
+  const textSpans = (items, view) => {
+    const out = [];
+    for (const it of items || []) {
+      const s = String((it && it.str) || '');
+      if (!s.trim() || !it.transform || !S.pdfjs) continue;
+      const tx = S.pdfjs.Util.transform(view.transform, it.transform);
+      const size = Math.hypot(tx[2], tx[3]);
+      if (!Number.isFinite(size) || size < 1) continue;
+      const angle = Math.atan2(tx[1], tx[0]);
+      const el = h('span', {}, s);
+      el.style.left = tx[4].toFixed(2) + 'px';
+      el.style.top = (tx[5] - size).toFixed(2) + 'px';
+      el.style.fontSize = size.toFixed(2) + 'px';
+      el.style.transform = 'rotate(' + angle.toFixed(4) + 'rad)';
+      out.push(el);
+    }
+    return out;
+  };
+
+  function markEl(m, box, active) {
+    const g = svgEl('g', { class: 'doc-mark' + (active ? ' sel' : ''), 'data-id': m.id });
+    const hex = colorHex(m.color);
+    if (m.type === 'highlight' || m.type === 'underline') {
+      for (const r of m.rects || []) {
+        const p = pxRect(r, box);
+        if (m.type === 'highlight') g.append(svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, fill: hex, 'fill-opacity': '0.42', style: 'mix-blend-mode:multiply' }));
+        else g.append(svgEl('rect', { x: p.x, y: p.y + p.h - 2, width: p.w, height: 2, fill: hex }));
+      }
+    } else if (m.type === 'pen') {
+      const pts = (m.path || []).map(p => { const q = pxPoint(p, box); return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
+      if (pts) g.append(svgEl('polyline', { points: pts, fill: 'none', stroke: hex, 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    } else if (m.type === 'rect' || m.type === 'ellipse') {
+      const r = (m.rects || [])[0];
+      if (r) {
+        const p = pxRect(r, box);
+        if (m.type === 'rect') g.append(svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, fill: 'none', stroke: hex, 'stroke-width': 2 }));
+        else g.append(svgEl('ellipse', { cx: p.x + p.w / 2, cy: p.y + p.h / 2, rx: Math.max(2, p.w / 2), ry: Math.max(2, p.h / 2), fill: 'none', stroke: hex, 'stroke-width': 2 }));
+      }
+    } else if (m.type === 'note') {
+      const r = (m.rects || [])[0];
+      if (r) {
+        const p = pxRect(r, box);
+        g.append(svgEl('circle', { cx: p.x + 10, cy: p.y + 10, r: 10, fill: hex, stroke: '#b7791f', 'stroke-width': 1.2 }));
+        g.append(svgEl('circle', { cx: p.x + 10, cy: p.y + 10, r: 4, fill: '#7a4b00' }));
+        const t = svgEl('title', {}); t.textContent = m.note || 'Note'; g.append(t);
+      }
+    }
+    return g;
+  }
+
+  // Rects of the current text selection, measured inside the page box.
+  const selectionRects = wrap => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return [];
+    const range = sel.getRangeAt(0);
+    if (!wrap.contains(range.commonAncestorContainer)) return [];
+    const b = wrap.getBoundingClientRect();
+    const rects = [...range.getClientRects()]
+      .map(r => ({ x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }))
+      .filter(r => r.w > 1 && r.h > 1);
+    return mergeRects(rects);
+  };
+
+  const bindPage = (wrap, box, svg, layer) => {
+    const at = ev => { const b = wrap.getBoundingClientRect(); return { x: ev.clientX - b.left, y: ev.clientY - b.top }; };
+
+    // Select: press a mark to select it. Every other tool leaves the text selectable.
+    svg.addEventListener('pointerdown', ev => {
+      if (S.tool !== 'select') return;
+      const g = ev.target.closest ? ev.target.closest('.doc-mark') : null;
+      if (g) { S.sel = g.getAttribute('data-id'); ev.preventDefault(); draw(); }
+    });
+
+    if (S.tool === 'note') {
+      svg.style.pointerEvents = 'auto';
+      svg.style.cursor = 'copy';
+      svg.addEventListener('pointerdown', ev => {
+        ev.preventDefault();
+        const p = at(ev);
+        const text = prompt('Note for this page:', '');
+        if (!text || !text.trim()) return;
+        const r = normRect({ x: p.x - 10, y: p.y - 10, w: 1, h: 1 }, box);
+        if (r) pushMark({ id: newId(), page: S.page, type: 'note', color: S.color, rects: [r], note: text.trim(), at: new Date().toISOString() });
+      });
+      return;
+    }
+
+    if (!['pen', 'rect', 'ellipse'].includes(S.tool)) return;
+    svg.style.pointerEvents = 'auto';
+    svg.style.cursor = 'crosshair';
+    svg.style.touchAction = 'none';
+    let start = null, pts = [], preview = null;
+    const show = () => {
+      if (preview) { preview.remove(); preview = null; }
+      const hex = colorHex(S.color);
+      if (S.tool === 'pen') {
+        preview = svgEl('polyline', { points: pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' '), fill: 'none', stroke: hex, 'stroke-width': 2.2, 'stroke-linecap': 'round' });
+      } else {
+        const b = cornerBox(pts[0] || start, pts[pts.length - 1] || start);
+        preview = S.tool === 'rect'
+          ? svgEl('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: 'none', stroke: hex, 'stroke-width': 2 })
+          : svgEl('ellipse', { cx: b.x + b.w / 2, cy: b.y + b.h / 2, rx: b.w / 2, ry: b.h / 2, fill: 'none', stroke: hex, 'stroke-width': 2 });
+      }
+      svg.append(preview);
+    };
+    svg.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      start = at(ev); pts = [start];
+      try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
+      show();
+    });
+    svg.addEventListener('pointermove', ev => {
+      if (!start) return;
+      const p = at(ev); pts.push(p); show();
+    });
+    const finish = () => {
+      if (!start) return;
+      const end = pts[pts.length - 1] || start;
+      const hexColor = S.color;
+      if (S.tool === 'pen') {
+        const path = simplifyPath(pts).map(p => normPoint(p, box)).filter(Boolean);
+        if (path.length > 1) pushMark({ id: newId(), page: S.page, type: 'pen', color: hexColor, path, at: new Date().toISOString() });
+      } else {
+        const b = cornerBox(start, end);
+        if (b.w > 4 && b.h > 4) {
+          const r = normRect(b, box);
+          if (r) pushMark({ id: newId(), page: S.page, type: S.tool, color: hexColor, rects: [r], at: new Date().toISOString() });
+        }
+      }
+      start = null; pts = [];
+      if (preview) { preview.remove(); preview = null; }
+      draw();
+    };
+    svg.addEventListener('pointerup', finish);
+    svg.addEventListener('pointercancel', finish);
+    void layer;
+  };
+
+  // Highlight and underline: after a text selection, keep one bar per line of the range.
+  root.onpointerup = () => {
+    if (!['highlight', 'underline'].includes(S.tool) || S.view !== 'pages') return;
+    const wrap = root.querySelector('.doc-page');
+    if (!wrap) return;
+    const rects = selectionRects(wrap);
+    const sel = window.getSelection();
+    if (!rects.length) return;
+    const b = wrap.getBoundingClientRect();
+    const box = { w: b.width, h: b.height };
+    const stored = rects.map(r => normRect(r, box)).filter(Boolean);
+    if (sel) sel.removeAllRanges();
+    if (!stored.length) return;
+    pushMark({ id: newId(), page: S.page, type: S.tool, color: S.color, rects: stored, at: new Date().toISOString() });
+  };
+
   const paintPage = async () => {
     const host = root.querySelector('.doc-page-box');
     if (!host || !S.pdf) return;
@@ -125,11 +312,23 @@ export async function readerPage(root) {
       const base = page.getViewport({ scale: 1 });
       const width = Math.min(Math.max(host.clientWidth || 720, 320), 900);
       const view = page.getViewport({ scale: width / base.width });
+      const box = { w: Math.floor(view.width), h: Math.floor(view.height) };
       const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(view.width); canvas.height = Math.floor(view.height);
+      canvas.width = box.w; canvas.height = box.h;
       canvas.className = 'doc-canvas';
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
-      host.replaceChildren(canvas);
+      const wrap = h('div', { class: 'doc-page tool-' + S.tool, style: `width:${box.w}px;height:${box.h}px` });
+      wrap.append(canvas);
+      const entry = (S.pages || []).find(p => p.page === S.page);
+      const layer = h('div', { class: 'doc-textlayer' });
+      if (entry && entry.items) layer.append(...textSpans(entry.items, view));
+      layer.style.pointerEvents = ['select', 'highlight', 'underline'].includes(S.tool) ? 'auto' : 'none';
+      wrap.append(layer);
+      const svg = svgEl('svg', { class: 'doc-annots', viewBox: `0 0 ${box.w} ${box.h}`, width: box.w, height: box.h });
+      for (const m of marksOfPage(S.annots, S.page)) svg.append(markEl(m, box, S.sel === m.id));
+      wrap.append(svg);
+      bindPage(wrap, box, svg, layer);
+      host.replaceChildren(wrap);
     } catch (e) { host.replaceChildren(h('p', { class: 'err' }, 'This page did not render: ' + (e.message || e))); }
   };
 
@@ -192,6 +391,16 @@ export async function readerPage(root) {
     } finally { S.busy = false; S.ctrl = null; draw(); }
   };
 
+  const toolHint = () => ({
+    select: 'Press a mark to select it. Drag over the words to select text.',
+    highlight: 'Drag over the words. A bar stays on each line of your selection.',
+    underline: 'Drag over the words. A line is drawn under each line.',
+    note: 'Press the page. Type the note. A pin marks the spot.',
+    pen: 'Draw with one finger or the mouse.',
+    rect: 'Drag to draw a box.',
+    ellipse: 'Drag to draw a circle or oval. Use it to encircle a part.'
+  }[S.tool] || '') + (pageMarkCount(S.annots, S.page) ? ` · ${pageMarkCount(S.annots, S.page)} mark(s) on this page` : '');
+
   // ---------- render ----------
   function build() {
     const topic = S.topic;
@@ -237,7 +446,16 @@ export async function readerPage(root) {
     }
 
     if (S.view === 'doc' && S.html) out.push(h('section', { class: 'panel doc-panel' }, S.html));
-    else if (S.view === 'pages' && S.pdf) out.push(h('section', { class: 'panel' }, h('div', { class: 'doc-page-box' })));
+    else if (S.view === 'pages' && S.pdf) out.push(
+      h('section', { class: 'panel doc-tools' },
+        h('div', { class: 'tool' },
+          ...TOOLS.map(([id, label]) => h('button', { class: 'chip2' + (S.tool === id ? ' on' : ''), onclick: () => { S.tool = id; S.sel = ''; draw(); } }, label)),
+          h('span', { style: 'flex:1' }),
+          ...COLORS.map(c => h('button', { class: 'swatch' + (S.color === c.id ? ' on' : ''), title: c.id, 'aria-label': 'Colour ' + c.id, style: 'background:' + c.hex, onclick: () => { S.color = c.id; draw(); } })),
+          h('button', { onclick: undoMark }, 'Undo'),
+          S.sel ? h('button', { class: 'danger', onclick: delMark }, 'Delete') : null),
+        h('p', { class: 'mut', style: 'margin:4px 0 0;font-size:12px' }, toolHint())),
+      h('section', { class: 'panel' }, h('div', { class: 'doc-page-box' })));
     else out.push(h('section', { class: 'panel' }, h('h2', {}, S.blocks ? 'Text' : 'Text passages'),
       h('p', { class: 'mut', style: 'margin:0 0 8px;font-size:12.5px' }, 'Tick the passages you want the compare to check. Nothing is sent until you press Compare.'),
       ...S.passages.map(p => {
@@ -311,6 +529,8 @@ export async function readerPage(root) {
     }
     if (S.doc && !S.doc.data) { fail('This document has no saved copy. Remove it and add the file again.'); return; }
     S.storedCfg = aiCfg(await db.get('settings', KEY_SETTING));
+    S.annots = S.doc && Array.isArray(S.doc.annots) ? S.doc.annots : [];
+    S.sel = ''; S.tool = 'select';
     await loadAnswer(S.topic ? S.topic.id : '');
     if (S.doc) await extract(S.doc);
     draw();
