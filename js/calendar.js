@@ -1,6 +1,7 @@
 import { h, report, toast } from './ui.js';
 import * as db from './db.js';
-import { localISO, overall, SUBJECTS } from './model.js';
+import { localISO, overall, SUBJECTS, nodeTrack } from './model.js';
+import { pullDueBeforeAssessment, dueStatus } from './recall.js';
 import { addDays } from './planner.js';
 import { activeBlock, daysTo } from './sprint2.js';
 import { normTask, classEntries, KIND_NAMES, isOverdue, KINDS } from './tasks.js';
@@ -27,9 +28,11 @@ export async function calendarPage(root) {
       term: (await db.get('settings', 'integTerm')) || { start: '', end: '' },
       exam: isDate(String(examRec.date || '')) ? examRec.date : '',
       assess: (await db.all('assessments')).filter(a => !a.removedAt), aRows: await db.all('assessmentRows'), types: await db.assessTypes(),
-      integPlan: ((await db.get('settings', 'integPlan')) || {}).items || [],
+      ipRec: (await db.get('settings', 'integPlan')) || {}, nodes: await db.all('nodes'), recalls: await db.all('recalls'),
+      integPlan: [],
       events: (((await db.get('settings', 'personalEvents')) || {}).items || []).filter(e => e && isDate(String(e.date || '')))
     };
+    d.integPlan = Array.isArray(d.ipRec.items) ? d.ipRec.items : [];
   };
   const run = async (fn, ctx) => { try { await fn(); await load(); draw(); } catch (e) { report(e, ctx); } };
   const show = entry => filter === 'all' ? true
@@ -40,6 +43,8 @@ export async function calendarPage(root) {
     if (entry.type === 'class') return `${entry.subject} class`;
     if (entry.type === 'assess') return `${entry.subject} · ${entry.title}`;
     if (entry.type === 'task') return entry.title;
+    if (entry.type === 'iplan') return `${entry.subject} · INTEG study${entry.topics.length ? ': ' + entry.topics.map(t => t.name).join(', ') : ''}`;
+    if (entry.type === 'recall') return `${entry.subject} · Recall: ${entry.title}`;
     if (entry.type === 'event') return entry.title;
     return entry.title;
   };
@@ -52,7 +57,22 @@ export async function calendarPage(root) {
     for (const r of d.aRows) (aBy.get(r.assessmentId) || aBy.set(r.assessmentId, []).get(r.assessmentId)).push(r);
     const aScore = a => overall(aBy.get(a.id) || []).score;
     const tName = id => (d.types.find(t => t.id === id) || { name: 'Assessment' }).name;
+    // INTEG recalls: the latest completed recall of each live INTEG topic sets its next due date.
+    const latest = new Map();
+    for (const r of d.recalls.filter(r => r.status === 'completed' && r.nextDue)) {
+      const old = latest.get(r.topicId);
+      if (!old || String(r.completedAt).localeCompare(String(old.completedAt)) > 0 || (r.completedAt === old.completedAt && String(r.createdAt).localeCompare(String(old.createdAt)) > 0)) latest.set(r.topicId, r);
+    }
+    const recallEntries = [...latest.values()].map(r => {
+      const topic = d.nodes.find(n => n.id === r.topicId && n.kind === 'file' && nodeTrack(n) === 'integ' && !n.removedAt);
+      if (!topic) return null;
+      const events = d.assess.filter(a => trackOf(a) === 'integ' && a.subject === topic.subject && a.date && d.aRows.some(x => x.assessmentId === a.id && x.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
+      const due = pullDueBeforeAssessment(r.nextDue, events, topic.id, today, r.completedAt || today);
+      return { type: 'recall', kind: 'integ', date: due, title: topic.name, subject: topic.subject, topicId: topic.id, state: dueStatus(due, today), id: 'recall:' + topic.id };
+    }).filter(Boolean);
     const entries = [
+      ...d.integPlan.filter(i => !i.removedAt && i.date).map(i => ({ type: 'iplan', kind: 'integ', date: i.date, subject: i.subject, minutes: i.minutes, done: !!i.done, topics: Array.isArray(i.topics) ? i.topics : [], title: 'INTEG study', id: i.id })),
+      ...recallEntries,
       ...d.plan.filter(i => !i.removedAt).map(i => ({ type: 'plan', kind: 'cpale', date: i.date, title: i.name, subject: i.subject, minutes: i.minutes, done: i.done, id: i.id, gid: i.gid || '' })),
       ...d.tasks.filter(t => !t.removedAt && t.due).map(t => ({ type: 'task', kind: t.kind, date: t.due, title: t.title, subject: t.subject, minutes: t.minutes, done: t.done, id: t.id, task: t })),
       ...d.events.map(e => ({ type: 'event', kind: 'personal', date: e.date, title: e.title, time: e.time || '', notes: e.notes || '', id: e.id })),
@@ -121,6 +141,19 @@ export async function calendarPage(root) {
       return h('div', { class: 'cal-item' }, box, h('b', {}, `${entry.subject} · ${entry.title}`), h('small', {}, `${entry.minutes}m`),
         h('a', { class: 'btnlink', href: `#/study?track=cpale&subj=${encodeURIComponent(entry.subject || '')}&gid=${encodeURIComponent(entry.gid || '')}&note=${encodeURIComponent(entry.title)}` }, '▶ Focus'));
     };
+    const iplanRow = entry => {
+      const box = h('input', { type: 'checkbox', checked: entry.done, 'aria-label': 'Done: ' + entryTitle(entry) });
+      box.addEventListener('change', () => run(() => db.put('settings', { ...d.ipRec, key: 'integPlan', items: d.integPlan.map(x => x.id === entry.id ? { ...x, done: box.checked } : x) }), 'calendar INTEG plan done'));
+      const note = `${entry.subject} INTEG study${entry.topics.length ? ': ' + entry.topics.map(t => t.name).join(', ') : ''}`;
+      return h('div', { class: 'cal-item cal-iplan' }, box,
+        h('div', { style: 'display:grid;gap:2px' }, h('b', {}, `${entry.subject} · INTEG study`),
+          entry.topics.length ? h('small', {}, entry.topics.map(t => t.name).join(' · ')) : h('small', {}, 'No topics picked yet. Open the Planner to choose them.')),
+        h('small', {}, `${mins(entry.minutes)}${entry.done ? ' · done' : ''}`),
+        h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(entry.subject || '')}&note=${encodeURIComponent(note)}` }, '▶ Focus'));
+    };
+    const recallRow = entry => h('div', { class: 'cal-item cal-recall' }, h('b', {}, `${entry.subject} · ${entry.title}`),
+      h('small', {}, entry.state === 'overdue' ? `Recall · overdue since ${dateLabel(entry.date)}` : entry.state === 'due' ? 'Recall · due today' : 'Recall due'),
+      h('a', { class: 'btnlink', href: `#/integ?tab=tracker&subj=${encodeURIComponent(entry.subject)}&recall=${encodeURIComponent(entry.topicId)}` }, 'Start recall'));
     const eventRow = entry => {
       const remove = () => run(async () => { await db.put('settings', { key: 'personalEvents', items: d.events.filter(x => x.id !== entry.id) }); }, 'remove personal event');
       return h('div', { class: 'cal-item cal-event' }, h('b', {}, entry.title),
@@ -135,6 +168,8 @@ export async function calendarPage(root) {
         h('small', {}, entry.score == null ? (entry.scheduled ? 'Scheduled' : 'No score') : `${entry.score.toFixed(1)}% · ${entry.typeName}`),
         h('a', { class: 'btnlink', href: `#/assessments?subj=${encodeURIComponent(entry.subject || '')}` }, 'Open'));
       if (entry.type === 'task') return taskRow(entry);
+      if (entry.type === 'iplan') return iplanRow(entry);
+      if (entry.type === 'recall') return recallRow(entry);
       if (entry.type === 'event') return eventRow(entry);
       return planRow(entry);
     };
@@ -161,7 +196,7 @@ export async function calendarPage(root) {
         const list = itemsOn(date);
         return h('article', { class: 'calendar-day' + (date === today ? ' calendar-day-current' : '') },
           h('div', { class: 'calendar-day-head' }, h('strong', {}, dateLabel(date)), h('span', {}, `${list.length} item${list.length === 1 ? '' : 's'}`)),
-          h('div', { class: 'calendar-day-items' }, ...list.slice(0, 6).map(e => h('div', {}, h('span', {}, entryTitle(e)), h('small', {}, e.type === 'task' && e.done ? 'done' : e.type === 'event' ? 'personal' : e.type))),
+          h('div', { class: 'calendar-day-items' }, ...list.slice(0, 6).map(e => h('div', {}, h('span', {}, entryTitle(e)), h('small', {}, (e.type === 'task' || e.type === 'iplan') && e.done ? 'done' : e.type === 'event' ? 'personal' : e.type === 'iplan' ? 'INTEG plan' : e.type))),
             list.length > 6 ? h('small', { class: 'mut' }, `+${list.length - 6} more`) : null,
             !list.length ? h('small', { class: 'mut' }, 'Nothing planned') : null));
       }))];
@@ -169,12 +204,16 @@ export async function calendarPage(root) {
 
     const overdue = d.tasks.filter(t => !t.removedAt && isOverdue(t, today));
     const missed = d.plan.filter(item => !item.removedAt && item.date < today && !item.done);
+    const missedInteg = d.integPlan.filter(i => !i.removedAt && i.date && i.date < today && !i.done);
+    const lateRecalls = recallEntries.filter(r => r.state === 'overdue').sort((a, b) => a.date.localeCompare(b.date));
     const recovery = h('section', { class: 'panel calendar-recovery' },
       h('div', { class: 'calendar-section-head' }, h('div', {}, h('h2', {}, 'Needs attention'), h('p', { class: 'mut' }, 'Overdue tasks and unfinished study work.')),
-        h('span', { class: 'calendar-count' }, String(overdue.length + missed.length))),
-      overdue.length || missed.length ? h('div', { class: 'calendar-recovery-list' },
+        h('span', { class: 'calendar-count' }, String(overdue.length + missed.length + missedInteg.length + lateRecalls.length))),
+      overdue.length || missed.length || missedInteg.length || lateRecalls.length ? h('div', { class: 'calendar-recovery-list' },
         ...overdue.slice(0, 6).map(t => h('div', {}, h('div', {}, h('strong', {}, t.title), h('span', {}, `${KIND_NAMES[t.kind]} · due ${dateLabel(t.due)}`)), h('a', { class: 'btnlink', href: '#/tasks' }, 'Open tasks'))),
-        ...missed.slice(0, 6).map(p => h('div', {}, h('div', {}, h('strong', {}, p.name), h('span', {}, `${dateLabel(p.date)} · ${p.subject} · ${p.minutes}m`)), h('a', { class: 'btnlink', href: '#/planner' }, 'Open planner'))))
+        ...missed.slice(0, 6).map(p => h('div', {}, h('div', {}, h('strong', {}, p.name), h('span', {}, `${dateLabel(p.date)} · ${p.subject} · ${p.minutes}m`)), h('a', { class: 'btnlink', href: '#/planner' }, 'Open planner'))),
+        ...missedInteg.slice(0, 6).map(p => h('div', {}, h('div', {}, h('strong', {}, `${p.subject} · INTEG study`), h('span', {}, `${dateLabel(p.date)} · ${(p.topics || []).map(t => t.name).join(', ') || p.minutes + 'm'}`)), h('a', { class: 'btnlink', href: '#/planner' }, 'Open planner'))),
+        ...lateRecalls.slice(0, 6).map(r => h('div', {}, h('div', {}, h('strong', {}, `${r.subject} · Recall: ${r.title}`), h('span', {}, `due ${dateLabel(r.date)}`)), h('a', { class: 'btnlink', href: `#/integ?tab=tracker&subj=${encodeURIComponent(r.subject)}&recall=${encodeURIComponent(r.topicId)}` }, 'Start recall'))))
         : h('p', { class: 'calendar-clear' }, 'You are all caught up.'));
 
     const examDays = d.exam ? daysTo(d.exam, today) : null;
@@ -182,7 +221,7 @@ export async function calendarPage(root) {
     const blockDates = current ? [current.from ? dateLabel(current.from) : 'Start date open', current.to ? dateLabel(current.to) : 'End date open'].join(' – ') : 'Set phase dates in Settings to show the current phase here.';
     const blockTiming = current?.state === 'current' && current.to ? (daysTo(current.to, today) === 0 ? 'Ends today' : `${daysTo(current.to, today)} day(s) left`) : current?.state === 'upcoming' && current.from ? `Starts in ${daysTo(current.from, today)} day(s)` : '';
     const exportIcs = () => {
-      const text = buildIcs({ tasks: d.tasks, assessments: d.assess, aRows: d.aRows, classes: d.classes, term: d.term, exam: d.exam, plan: d.plan, integPlan: d.integPlan, events: d.events, from: today, to: addDays(today, 120) });
+      const text = buildIcs({ tasks: d.tasks, assessments: d.assess, aRows: d.aRows, classes: d.classes, term: d.term, exam: d.exam, plan: d.plan, integPlan: d.integPlan, recalls: recallEntries, events: d.events, from: today, to: addDays(today, 120) });
       const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = h('a', { href: url, download: 'tickmark.ics' });

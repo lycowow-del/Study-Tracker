@@ -29,7 +29,7 @@ const ev = ({ uid, date, end, time, endTime, title, desc, kind }) => {
 };
 
 // items: { tasks, assessments, aRows, classes, term, exam, plan, integPlan, from, to }
-export function buildIcs({ tasks = [], assessments = [], aRows = [], classes = [], term = {}, exam = '', plan = [], integPlan = [], events: personal = [], from = '', to = '' }) {
+export function buildIcs({ tasks = [], assessments = [], aRows = [], classes = [], term = {}, exam = '', plan = [], integPlan = [], recalls = [], events: personal = [], from = '', to = '' }) {
   const by = new Map();
   for (const r of aRows) (by.get(r.assessmentId) || by.set(r.assessmentId, []).get(r.assessmentId)).push(r);
   const list = [];
@@ -43,7 +43,8 @@ export function buildIcs({ tasks = [], assessments = [], aRows = [], classes = [
   if (term.start) list.push(ev({ uid: 'term-start', date: term.start, title: 'Term starts', kind: 'TERM' }));
   if (term.end) list.push(ev({ uid: 'term-end', date: term.end, title: 'Term ends', kind: 'TERM' }));
   for (const p of plan) if (!p.removedAt && p.date) list.push(ev({ uid: 'plan-' + p.id, date: p.date, title: `Study: ${p.subject} · ${p.name}`, desc: `${p.minutes} min · ${p.label || 'CPALE plan'}`, kind: 'STUDY' }));
-  for (const p of integPlan) if (p.date) list.push(ev({ uid: 'integ-' + p.id, date: p.date, title: `INTEG study: ${p.subject}`, desc: `${p.minutes} min`, kind: 'STUDY' }));
+  for (const p of integPlan) if (p.date && !p.removedAt) { const names = (p.topics || []).map(t => t.name).join(', '); list.push(ev({ uid: 'integ-' + p.id, date: p.date, title: `INTEG study: ${p.subject}${names ? ' · ' + names : ''}`, desc: `${p.minutes} min`, kind: 'STUDY' })); }
+  for (const r of recalls) if (r.date) list.push(ev({ uid: 'recall-' + r.topicId, date: r.date, title: `INTEG recall: ${r.subject} · ${r.title}`, desc: 'Active recall', kind: 'STUDY' }));
   for (const e of personal) if (e.date) list.push(ev({ uid: 'personal-' + (e.id || e.date + '-' + e.title), date: e.date, time: e.time || '', title: 'Personal: ' + e.title, desc: e.notes || '', kind: 'PERSONAL' }));
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tickmark//Study calendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...list, 'END:VCALENDAR'].join('\r\n') + '\r\n';
 }

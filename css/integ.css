@@ -40,7 +40,7 @@
 .integ-cell .n{font-size:.68rem;color:var(--mut)}
 .integ-cell .dots{display:flex;gap:2px;flex-wrap:wrap}
 .dot{width:5px;height:5px;border-radius:50%;background:var(--ac);display:inline-block}
-.dot.assess{background:#b47a2c}.dot.class{background:#14634b}.dot.term{background:#8b4721}
+.dot.iplan{background:#5b45d6}.dot.recall{background:#c2410c}.dot.assess{background:#b47a2c}.dot.class{background:#14634b}.dot.term{background:#8b4721}
 .integ-cell.out{opacity:.45}.integ-cell.today{outline:2px solid var(--ac)}.integ-cell.sel{background:#eee8ff;border-color:var(--ac)}
 .integ-cal-daylist{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
 .integ-cal-daylist h3{font-size:.95rem;margin:0 0 6px}
