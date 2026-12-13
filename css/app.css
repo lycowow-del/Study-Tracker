@@ -351,3 +351,16 @@ button.pv-sw { background-clip: padding-box; }
   .pv-sw { width: 24px; height: 24px; }
   .pv-fb { min-width: 38px; height: 38px; }
 }
+
+/* find in document + note pins */
+.pv-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.pv-body .pv-scroll { flex: 1; min-width: 0; }
+.pv-find-bar { position: absolute; top: 8px; right: 22px; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; background: #fff; border: 1px solid #cfd4dc; border-radius: 10px; box-shadow: 0 4px 16px rgba(20,30,50,.2); }
+.pv-find-bar[hidden] { display: none; }
+.pv-fi { width: 170px; height: 28px; border: 0; outline: none; font: inherit; font-size: 13.5px; background: transparent; min-width: 0; }
+.pv-fc { font-size: 12px; color: var(--mut); min-width: 54px; text-align: right; padding-right: 4px; white-space: nowrap; }
+.pv-fc.none { color: var(--err); }
+.pv-find rect { fill: #ffd23f; fill-opacity: .85; }
+.pv-find rect.cur { fill: #ff8a3d; fill-opacity: .95; }
+.pv-pin { pointer-events: all; cursor: pointer; }
+@media (max-width: 720px) { .pv-find-bar { right: 8px; left: 8px; } .pv-fi { flex: 1; width: auto; } }

@@ -569,4 +569,6 @@ Reference the user named: the Microsoft Edge PDF viewer.
 - [x] Keys when the pointer is over the page: V select, H highlight, U underline, P draw, E erase, N note, R box, O oval.
 - [x] Old marks still open. Fixed: Replace with another file no longer carries the previous file's marks into the new one.
 - [x] New module `js/pdf-pane.js`; `js/annots.js` gains helpers; `js/reader-view.js` now only mounts the viewer. 13 new unit checks in `tests/viewer-helpers.test.mjs`. Tested in a browser on a 4-page PDF (desktop and phone size): select, highlight, underline, pen, box, oval, note, erase, undo and redo, reload, zoom, fit, full screen.
-- Not included: search inside the PDF (Ctrl+F), moving a mark after it is drawn, a highlighter-style pen, OCR (still shelved).
+- [x] **0.44.5 — Find in document.** Ctrl+F (or the magnifier) opens a find box on the page view: match count, Enter / Shift+Enter or the arrows to step (wraps round), the current match in orange and the rest in yellow, Esc closes. Searches all pages, ignores case, matches across line breaks. F3 steps too.
+- [x] **0.44.5 — Notes.** A note pin can be pressed with the Select, Highlight, Underline or Note tool to open it (a pin under a pen stroke or box still opens). Hovering a pin shows its text. The note box is scrolled fully into view when the pin is near the bottom of the screen.
+- Not included: moving a mark after it is drawn, a highlighter-style pen, OCR (still shelved).

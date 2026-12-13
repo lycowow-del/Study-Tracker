@@ -38,7 +38,9 @@ const ICONS = {
   unfull: ['M9 4v5H4', 'M15 4v5h5', 'M9 20v-5H4', 'M15 20v-5h5'],
   copy: ['M8 8h11v12H8z', 'M5 16V4h11'],
   trash: ['M5 7h14', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13'],
-  edit: ['M4 20l1-4L16 5l3 3L8 19z']
+  edit: ['M4 20l1-4L16 5l3 3L8 19z'],
+  search: ['M11 4a7 7 0 100 14 7 7 0 000-14z', 'M20 20l-4-4'],
+  up: ['M5 15l7-7 7 7'], down: ['M5 9l7 7 7-7'], close: ['M6 6l12 12', 'M18 6L6 18']
 };
 const icon = name => {
   const s = svgEl('svg', { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
@@ -102,15 +104,21 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
   const undoBtn = btn('undo', 'Undo (Ctrl+Z)', () => undo());
   const redoBtn = btn('redo', 'Redo (Ctrl+Y)', () => redo());
   const fullBtn = btn('full', 'Full screen', () => setFull(!S.full));
+  const findBtn = btn('search', 'Find in document (Ctrl+F)', () => openFind());
   const grp = (...k) => h('div', { class: 'pv-grp' }, ...k);
   const bar = h('div', { class: 'pv-bar' },
     grp(prevBtn, pageInput, pageTotal, nextBtn), grp(zoomOut, zoomLabel, zoomIn, fitBtn),
-    grp(...toolBtns), grp(pal, widths), grp(undoBtn, redoBtn), grp(fullBtn));
+    grp(...toolBtns), grp(pal, widths), grp(undoBtn, redoBtn), grp(findBtn, fullBtn));
   const pagesBox = h('div', { class: 'pv-pages' }, h('p', { class: 'pv-loading' }, 'Opening the pages…'));
   const scroller = h('div', { class: 'pv-scroll', tabindex: '0' }, pagesBox);
   const float = h('div', { class: 'pv-float', hidden: true });
   const hint = h('p', { class: 'pv-hint' });
-  const el = h('div', { class: 'pv t-select' }, bar, scroller, hint, float);
+  const findIn = h('input', { class: 'pv-fi', type: 'search', placeholder: 'Find in document', 'aria-label': 'Find in document', autocomplete: 'off', spellcheck: 'false' });
+  const findCount = h('span', { class: 'pv-fc' });
+  const findBar = h('div', { class: 'pv-find-bar', hidden: true }, findIn, findCount,
+    btn('up', 'Previous match (Shift+Enter)', () => stepFind(-1)), btn('down', 'Next match (Enter)', () => stepFind(1)), btn('close', 'Close (Esc)', () => closeFind()));
+  const body = h('div', { class: 'pv-body' }, scroller, findBar);
+  const el = h('div', { class: 'pv t-select' }, bar, body, hint, float);
 
   // ---------- helpers ----------
   const pageOfEl = node => { const pe = node && node.closest ? node.closest('.pv-page') : null; return pe ? S.pages[Number(pe.dataset.n) - 1] : null; };
@@ -199,12 +207,14 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
   }
 
   async function fillText(p) {
-    let tc;
-    try { tc = await p.page.getTextContent(); } catch (e) { return; }
+    let tc = p.tc;
+    if (!tc) { try { tc = p.tc = await p.page.getTextContent(); } catch (e) { return; } }
     if (!p.built || p.textDone) return;
     const frag = document.createDocumentFragment();
     let lastFont = '';
-    for (const it of tc.items) {
+    p.spanOf = [];
+    for (let idx = 0; idx < tc.items.length; idx++) {
+      const it = tc.items[idx];
       const str = it.str;
       if (!str || !it.transform) continue;
       const tx = pdfjs.Util.transform(p.vp.transform, it.transform);
@@ -217,7 +227,7 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
       if (ang !== 0) { left = tx[4] + ascent * Math.sin(ang); top = tx[5] - ascent * Math.cos(ang); }
       const family = st.fontFamily || 'sans-serif';
       const span = document.createElement('span');
-      span.textContent = str;
+      span.textContent = str; p.spanOf[idx] = span;
       span.style.left = left.toFixed(2) + 'px'; span.style.top = top.toFixed(2) + 'px';
       span.style.fontSize = fh.toFixed(2) + 'px'; span.style.fontFamily = family;
       // Stretch each word to the width the PDF gave it, so the selection hugs the real glyphs.
@@ -240,15 +250,16 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if (p.built || S.destroyed) return;
     p.built = true; p.textDone = false; p.rs = 0;
     p.under = svgEl('svg', { class: 'pv-under', viewBox: `0 0 ${p.w} ${p.h}`, preserveAspectRatio: 'none' });
+    p.finds = svgEl('svg', { class: 'pv-under pv-find', viewBox: `0 0 ${p.w} ${p.h}`, preserveAspectRatio: 'none' });
     p.text = h('div', { class: 'pv-text' });
     p.text.style.width = p.w + 'px'; p.text.style.height = p.h + 'px'; p.text.style.transform = `scale(${S.scale})`;
     p.over = svgEl('svg', { class: 'pv-over', viewBox: `0 0 ${p.w} ${p.h}`, preserveAspectRatio: 'none' });
-    p.el.append(p.under, p.text, p.over);
+    p.el.append(p.under, p.finds, p.text, p.over);
     // Words: a press on the text layer stretches the end-of-content guard so a drag never jumps.
     p.text.addEventListener('pointerdown', () => { p.text.classList.add('selecting'); });
     bindInk(p);
     paintMarks(p);
-    fillText(p);
+    fillText(p).then(() => paintFind(p));
     renderCanvas(p);
   }
 
@@ -258,7 +269,7 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if (p.task) { try { p.task.cancel(); } catch (e) { /* done */ } }
     p.built = false; p.tok = (p.tok || 0) + 1;
     p.el.replaceChildren(); p.el.classList.remove('ready');
-    p.canvas = p.under = p.over = p.text = null;
+    p.canvas = p.under = p.over = p.text = p.finds = null; p.spanOf = null;
   }
 
   // ---------- marks ----------
@@ -288,6 +299,7 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
       if (r) {
         const q = pxRect(r, box);
         g.setAttribute('transform', `translate(${q.x.toFixed(2)} ${q.y.toFixed(2)})`);
+        g.setAttribute('class', 'pv-pin');
         g.append(svgEl('path', { d: `M0 0H${PIN}V${PIN * 0.7}L${PIN * 0.7} ${PIN}H0Z`, fill: colorHex(m.color), stroke: '#a8741a', 'stroke-width': 1, 'stroke-linejoin': 'round' }));
         g.append(svgEl('path', { d: `M${PIN * 0.7} ${PIN}V${PIN * 0.7}H${PIN}`, fill: 'none', stroke: '#a8741a', 'stroke-width': 1 }));
         g.append(svgEl('path', { d: `M4 6H16M4 10H13`, fill: 'none', stroke: '#7a4b00', 'stroke-width': 1.3, 'stroke-linecap': 'round' }));
@@ -447,9 +459,11 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
   }
 
   // ---------- notes ----------
+  // A note pin wins over any mark drawn on top of it, so it can always be opened.
+  const noteHit = (p, pt) => marksOfPage(S.annots, p.n).filter(m => m.type === 'note').reverse().find(m => hitMark(m, pt, p.w, p.h, 6 / S.scale)) || null;
   function noteAt(p, pt) {
-    const hit = topHit(S.annots, p.n, pt, p.w, p.h, 6 / S.scale);
-    if (hit && hit.type === 'note') { S.sel = hit.id; paintMarks(p); openNote(hit, false); return; }
+    const hit = noteHit(p, pt);
+    if (hit) { S.sel = hit.id; paintMarks(p); openNote(hit, false); return; }
     const r = normRect({ x: pt.x - PIN / 2, y: pt.y - PIN / 2, w: PIN, h: PIN }, { w: p.w, h: p.h });
     if (!r) return;
     S.sel = '';
@@ -489,7 +503,11 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if (left + popW > pw - 4) left = Math.max(6, (b.x - 6) * s - popW);
     pop.style.left = left + 'px'; pop.style.top = Math.max(4, b.y * s - 4) + 'px';
     p.el.append(pop);
-    setTimeout(() => ta.focus(), 0);
+    // Make sure the whole box is on screen, whatever part of the page the pin is on.
+    const pr2 = pop.getBoundingClientRect(), sr2 = scroller.getBoundingClientRect();
+    if (pr2.bottom > sr2.bottom - 8) scroller.scrollBy({ top: pr2.bottom - sr2.bottom + 14 });
+    else if (pr2.top < sr2.top + 4) scroller.scrollBy({ top: pr2.top - sr2.top - 14 });
+    setTimeout(() => ta.focus({ preventScroll: true }), 0);
     state.off = ev => { if (!pop.contains(ev.target)) closeNote(true); };
     document.addEventListener('pointerdown', state.off, true);
   }
@@ -659,6 +677,126 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if (cur !== S.cur) { S.cur = cur; if (document.activeElement !== pageInput) syncBar(); }
   }
 
+  // ---------- find in document ----------
+  const F = { q: '', matches: [], idx: -1, token: 0, timer: 0, byPage: new Map() };
+
+  function indexText(p) {
+    let str = ''; const segs = [];
+    p.tc.items.forEach((it, i) => {
+      if (!it.str) { if (it.hasEOL && str && !str.endsWith(' ')) str += ' '; return; }
+      segs.push({ start: str.length, end: str.length + it.str.length, i });
+      str += it.str;
+      if (it.hasEOL) str += ' ';
+    });
+    p.ft = { s: str.toLowerCase(), segs };
+  }
+
+  let textAll = null;
+  const loadAllText = () => textAll || (textAll = (async () => {
+    for (const p of S.pages) {
+      if (!p.tc) { try { p.tc = await p.page.getTextContent(); } catch (e) { p.tc = { items: [], styles: {} }; } }
+      if (!p.ft) indexText(p);
+    }
+  })());
+
+  function collect(q) {
+    const ql = q.toLowerCase(), out = [];
+    for (const p of S.pages) {
+      if (!p.ft) continue;
+      let from = 0, k;
+      while ((k = p.ft.s.indexOf(ql, from)) > -1 && out.length < 3000) {
+        const end = k + ql.length, pieces = [];
+        for (const sg of p.ft.segs) {
+          if (sg.end <= k) continue;
+          if (sg.start >= end) break;
+          pieces.push({ i: sg.i, a: Math.max(k, sg.start) - sg.start, b: Math.min(end, sg.end) - sg.start });
+        }
+        if (pieces.length) {
+          const it = p.tc.items[pieces[0].i], tx = pdfjs.Util.transform(p.vp.transform, it.transform);
+          out.push({ page: p.n, pieces, y: tx[5] - Math.hypot(tx[2], tx[3]) });
+        }
+        from = k + Math.max(1, ql.length);
+      }
+    }
+    return out;
+  }
+
+  function paintFind(p) {
+    if (!p.built || !p.finds) return;
+    p.finds.replaceChildren();
+    const list = F.byPage.get(p.n);
+    if (!list || !p.textDone || !p.spanOf) return;
+    const b = p.el.getBoundingClientRect();
+    if (!b.width) return;
+    for (const { m, mi } of list) {
+      for (const pc of m.pieces) {
+        const span = p.spanOf[pc.i]; if (!span || !span.firstChild) continue;
+        const rg = document.createRange();
+        try { rg.setStart(span.firstChild, pc.a); rg.setEnd(span.firstChild, pc.b); } catch (e) { continue; }
+        for (const c of rg.getClientRects()) {
+          if (c.width < 0.5) continue;
+          p.finds.append(svgEl('rect', { class: mi === F.idx ? 'cur' : '', x: (c.left - b.left) / b.width * p.w, y: (c.top - b.top) / b.height * p.h, width: c.width / b.width * p.w, height: c.height / b.height * p.h, rx: 1.2 }));
+        }
+      }
+    }
+  }
+
+  function repaintFind() {
+    F.byPage = new Map();
+    F.matches.forEach((m, mi) => { if (!F.byPage.has(m.page)) F.byPage.set(m.page, []); F.byPage.get(m.page).push({ m, mi }); });
+    for (const p of S.pages) paintFind(p);
+  }
+
+  function findLabel() {
+    findCount.textContent = !F.q ? '' : F.searching ? 'Searching…' : F.matches.length ? `${F.idx + 1} of ${F.matches.length}` : 'No results';
+    findCount.classList.toggle('none', !!F.q && !F.searching && !F.matches.length);
+  }
+
+  function showMatch(i) {
+    if (!F.matches.length) return;
+    F.idx = (i + F.matches.length) % F.matches.length;
+    const m = F.matches[F.idx], p = S.pages[m.page - 1];
+    const top = p.el.offsetTop + m.y * S.scale - scroller.clientHeight * 0.3;
+    scroller.scrollTo({ top: Math.max(0, top) });
+    repaintFind(); findLabel();
+  }
+
+  async function runFind() {
+    const q = findIn.value.trim(), tok = ++F.token;
+    F.q = q;
+    if (!q) { F.matches = []; F.idx = -1; F.searching = false; repaintFind(); findLabel(); return; }
+    F.searching = true; findLabel();
+    await loadAllText();
+    if (tok !== F.token || S.destroyed) return;
+    F.searching = false;
+    F.matches = collect(q);
+    const first = F.matches.findIndex(m => m.page >= S.cur);
+    F.idx = -1;
+    if (F.matches.length) showMatch(first < 0 ? 0 : first); else { repaintFind(); findLabel(); }
+  }
+
+  const stepFind = dir => { if (F.matches.length) showMatch(F.idx + dir); else if (findIn.value.trim()) runFind(); };
+
+  function openFind() {
+    findBar.hidden = false;
+    const sel = String(window.getSelection() || '').trim();
+    if (sel && sel.length <= 80 && !sel.includes('\n')) findIn.value = sel;
+    findIn.focus(); findIn.select();
+    if (findIn.value.trim()) runFind();
+  }
+
+  function closeFind() {
+    findBar.hidden = true; F.token++; F.q = ''; F.matches = []; F.idx = -1; F.searching = false;
+    repaintFind(); findLabel();
+  }
+
+  findIn.addEventListener('input', () => { clearTimeout(F.timer); F.timer = setTimeout(runFind, 160); });
+  findIn.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(F.timer); if (F.q === findIn.value.trim() && F.matches.length) stepFind(e.shiftKey ? -1 : 1); else runFind(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeFind(); scroller.focus({ preventScroll: true }); }
+  });
+
   // ---------- events ----------
   let scrollRaf = 0;
   scroller.addEventListener('scroll', () => {
@@ -682,16 +820,19 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     const d = S.down; if (!d) return;
     S.down = null;
     if (S.destroyed || !el.isConnected) return;
-    if (ev.type === 'pointerup' && ev.pointerId === d.id && S.tool === 'select' && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 5) {
+    if (ev.type === 'pointerup' && ev.pointerId === d.id && ['select', 'highlight', 'underline'].includes(S.tool) && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 5) {
       const sel = window.getSelection();
       const p = pageOfEl(ev.target);
-      if (p && (!sel || sel.isCollapsed)) {
-        const hit = topHit(S.annots, p.n, unitsAt(p, ev), p.w, p.h, 6 / S.scale);
-        const prev = S.sel;
-        S.sel = hit ? hit.id : '';
-        if (prev !== S.sel) { for (const q of S.pages) if (q.built) paintMarks(q); }
-        if (hit && hit.type === 'note') { openNote(hit, false); return; }
-      } else if (!p) S.sel = '';
+      if (p && (!sel || sel.isCollapsed) && !(ev.target.closest && ev.target.closest('.pv-pop'))) {
+        const pt = unitsAt(p, ev), pin = noteHit(p, pt);
+        const hit = pin || topHit(S.annots, p.n, pt, p.w, p.h, 6 / S.scale);
+        if (pin) { S.sel = hit.id; for (const q of S.pages) if (q.built) paintMarks(q); openNote(hit, false); return; }
+        if (S.tool === 'select') {
+          const prev = S.sel;
+          S.sel = hit ? hit.id : '';
+          if (prev !== S.sel) { for (const q of S.pages) if (q.built) paintMarks(q); }
+        }
+      } else if (!p && S.tool === 'select') S.sel = '';
     }
     for (const p of S.pages) if (p.text) p.text.classList.remove('selecting');
     setTimeout(updateFloat, 0);
@@ -707,8 +848,12 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if (S.destroyed) return;
     if (!el.isConnected) { if (S.wasConnected) destroy(); return; }
     S.wasConnected = true;
-    if (isTyping(e.target) || e.altKey) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (el.offsetParent !== null && !e.altKey) {
+      if (mod && k === 'f' && !e.shiftKey) { e.preventDefault(); openFind(); return; }
+      if (e.key === 'F3' && !findBar.hidden) { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); return; }
+    }
+    if (isTyping(e.target) || e.altKey) return;
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); redo(); return; }
     if (mod && el.matches(':hover') && ['=', '+', '-', '0'].includes(e.key)) {
@@ -720,6 +865,7 @@ export function createPdfViewer({ pdf, pdfjs, annots = [], onChange = () => {}, 
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); delMark(S.sel); return; }
     if (e.key === 'Escape') {
       if (S.note) closeNote(false);
+      else if (!findBar.hidden) closeFind();
       else if (S.sel) { S.sel = ''; for (const p of S.pages) paintMarks(p); updateFloat(); }
       else if (S.tool !== 'select') setTool('select');
       else if (S.full) setFull(false);
