@@ -547,3 +547,26 @@ Open: zoom (pinch or a zoom slider) is not added. Marks work at the current page
 - [x] **Erase tool.** The tool row has **Erase**. Press any mark — highlight, underline, note pin, pen, box or ellipse — and it is removed at once. Undo and Select > Delete still work.
 - [x] **The view no longer jumps.** Marks redraw on their own layer, so the page is not rebuilt. When a full redraw is needed (tool change, Select + Delete), the scroll of `#main` is put back.
 - [x] Checked in the browser: scroll stayed at 300 while switching tool and drawing; an underline stayed under its two lines; Erase removed an underline and an ellipse; the saved record matched the screen; tests pass.
+
+### 0.44.3 — plan ticks reach the Tracker; over-budget checked (built)
+
+- [x] **INTEG plan tick → Tracker.** Ticking an INTEG plan item now writes to each topic in it: the minutes (split over its topics), the plan date, and the tick date. The Tracker shows `Plan N min` under the topic's progress bar, and the topic stops counting as idle, so "Need review" clears. A phase is not ticked: phases stay the user's own claim, so mastery does not change. Unticking takes the minutes back; a second tick adds nothing.
+- [x] Decision (user asked to execute; assistant chose): a tick records the study. If the user wants a tick to also mark a phase, that is a separate change.
+- [x] **Over-budget warning already counts edited INTEG minutes.** No code change. Checked in the browser: saved INTEG item 180 min on a 240 min day → no warning; edited to 300 min → "12-12 is 1.0 h over"; edited back to 120 min → warning gone.
+- [x] `planTick`/`planUntick` are pure functions with 8 new checks in `tests/plan-rules.test.mjs`.
+
+### 0.44.4 — smoother PDF reader and annotations (built)
+
+Reference the user named: the Microsoft Edge PDF viewer.
+
+- [x] **Continuous scroll.** All pages scroll as one column, with a page box, previous/next, and only the pages near the screen drawn, so a long note stays light.
+- [x] **Zoom.** Minus/plus, a percent label (100% = 96 dpi, as in Edge), Fit width / Fit page, Ctrl+wheel and trackpad pinch around the cursor, two-finger pinch on touch. The page is redrawn sharp on high-density screens once the zoom settles.
+- [x] **Select text, then pick a colour.** Selecting words opens a small bar above them: four highlight colours, Underline, Copy. The Highlight and Underline tools still apply on release. Text selection no longer jumps, and highlight bars hug the words (one tidy bar per line).
+- [x] **Smooth pen.** Strokes are smoothed while you draw and saved with the same curve, so nothing changes on release. Three thicknesses, five ink colours. Shift keeps a box square and an oval round.
+- [x] **Erase by dragging** across marks (one Undo restores the whole sweep). Notes are typed in a small box on the page, not a browser pop-up.
+- [x] **Press a mark to select it:** change its colour, edit a note, or delete it (Delete key or the bin). Undo and Redo work across all pages (Ctrl+Z, Ctrl+Y).
+- [x] **No more rebuilds.** Changing the tool or colour, adding a mark or undoing no longer redraws the page or moves the scroll. Switching to Text passages and back keeps the place. Full screen button (Esc leaves).
+- [x] Keys when the pointer is over the page: V select, H highlight, U underline, P draw, E erase, N note, R box, O oval.
+- [x] Old marks still open. Fixed: Replace with another file no longer carries the previous file's marks into the new one.
+- [x] New module `js/pdf-pane.js`; `js/annots.js` gains helpers; `js/reader-view.js` now only mounts the viewer. 13 new unit checks in `tests/viewer-helpers.test.mjs`. Tested in a browser on a 4-page PDF (desktop and phone size): select, highlight, underline, pen, box, oval, note, erase, undo and redo, reload, zoom, fit, full screen.
+- Not included: search inside the PDF (Ctrl+F), moving a mark after it is drawn, a highlighter-style pen, OCR (still shelved).
