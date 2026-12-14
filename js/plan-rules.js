@@ -75,10 +75,12 @@ export function integDay({ date, cfg, classes = [], term = null, subjects = [], 
   const free = id => (topicsBySubject[id] || []).filter(t => t.status !== 'done' && !used.has(t.id));
   const choice = need.find(x => free(x.subject).length) || need[0];
   const subject = choice.subject;
-  const per = Math.max(5, Math.round(Number(cfg && cfg.reviewMinutes) || 20));
-  const recallCap = Math.max(0, Math.floor(alloc.integTargetMin * 0.5 / per));
+  const per = Math.max(5, Math.round(Number(cfg && cfg.reviewMinutes) || 30));
+  // Reviews use up to half the block. A block that holds one whole review always gets one.
+  const recallCap = Math.max(alloc.integTargetMin >= per ? 1 : 0, Math.floor(alloc.integTargetMin * 0.5 / per));
   const due = recalls.filter(r => r && r.status !== 'upcoming')
-    .sort((a, b) => (a.status === b.status ? 0 : a.status === 'overdue' ? -1 : 1) || String(a.due).localeCompare(String(b.due)))
+    // Ranked by how late each is for its own gap, then lapses and weak results (priority). Without it: overdue first, oldest first.
+    .sort((a, b) => (Number(b.priority) || 0) - (Number(a.priority) || 0) || (a.status === b.status ? 0 : a.status === 'overdue' ? -1 : 1) || String(a.due).localeCompare(String(b.due)))
     .slice(0, recallCap)
     .map(r => ({ id: r.topicId || r.id, name: r.name || r.topicName || 'Recall', minutes: per, due: r.due || '', status: r.status || 'due' }));
   const recallMin = due.length * per;

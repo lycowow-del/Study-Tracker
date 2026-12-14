@@ -7,11 +7,11 @@ import * as db from './db.js';
 import { SUBJECTS, screenGroups, localISO } from './model.js';
 import { buildEvidence, analyze } from './analytics.js';
 import { recommend } from './reco.js';
-import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays, allocateDay, resolveIntegEnd } from './planner.js';
+import { generatePlan, planItems, mergePlan, missedItems, weekSummary, addDays, allocateDay, resolveIntegEnd, planTick, planUntick } from './planner.js';
 import { buildIntegDays, dayLoad } from './plan-rules.js';
 import { trackOf } from './track.js';
 import { activeBlock } from './sprint2.js';
-import { pullDueBeforeAssessment, dueStatus } from './recall.js';
+import { pullDueBeforeAssessment, dueStatus, dueByTopic, reviewPriority, reviewForecast, retentionStats, tuneFactor, normRecallCfg, placeDue, addCalendarDays } from './recall.js';
 import { integTopics, subjectMastery, phasesFor, pickTopics } from './integ-topics.js';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], hrs = m => (m / 60).toFixed(1) + ' h';
 const STAT = { done: 'done', today: 'today', missed: 'missed', upcoming: '', unplanned: 'unplanned', none: '' };
@@ -53,16 +53,15 @@ export async function plannerPage(root) {
     const t = today(), progById = Object.fromEntries(d.prog.map(x => [x.id, x]));
     const topicsBySubject = {}, mastery = {};
     for (const id of SUBJECTS) { const list = integTopics(d.nodes, progById, id, phasesFor(d.phCfg, id), t); topicsBySubject[id] = list; mastery[id] = subjectMastery(list); }
-    const latest = d.recalls.filter(r => r.status === 'completed').reduce((m, r) => {
-      const old = m.get(r.topicId), newer = old ? String(r.completedAt).localeCompare(String(old.completedAt)) || String(r.createdAt).localeCompare(String(old.createdAt)) : 1;
-      if (!old || newer > 0) m.set(r.topicId, r); return m;
-    }, new Map());
-    const recalls = [...latest.values()].map(r => {
-      const topic = d.nodes.find(n => n.id === r.topicId && n.kind === 'file' && !n.removedAt && n.track === 'integ');
-      if (!topic || !r.nextDue) return null;
-      const events = integAssessments().filter(a => a.subject === topic.subject && d.rows.some(x => x.assessmentId === a.id && x.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
-      const due = pullDueBeforeAssessment(r.nextDue, events, topic.id, t, r.completedAt || t);
-      return { topicId: topic.id, name: `${topic.subject} · ${topic.name}`, subject: topic.subject, due, status: dueStatus(due, t) };
+    // One due date per topic: the latest review's next date, or the first review a plan tick scheduled.
+    const recalls = [...dueByTopic(d.recalls, progById).values()].map(x => {
+      const topic = d.nodes.find(n => n.id === x.topicId && n.kind === 'file' && !n.removedAt && n.track === 'integ');
+      if (!topic) return null;
+      const events = integAssessments().filter(a => a.subject === topic.subject && d.rows.some(r => r.assessmentId === a.id && r.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
+      const due = pullDueBeforeAssessment(x.due, events, topic.id, t, x.completedAt || t);
+      const sc = x.sched || {};
+      return { topicId: topic.id, name: `${topic.subject} · ${topic.name}`, subject: topic.subject, due, status: dueStatus(due, t), first: x.first,
+        priority: reviewPriority({ due, today: t, interval: sc.interval || 7, lapses: sc.lapses || 0, band: x.band }) };
     }).filter(x => x && (x.status === 'overdue' || x.status === 'due'));
     const lastStudied = {};
     for (const it of d.ip.items) if (it.done && it.date && it.subject) lastStudied[it.subject] = !lastStudied[it.subject] || it.date > lastStudied[it.subject] ? it.date : lastStudied[it.subject];
@@ -91,6 +90,8 @@ export async function plannerPage(root) {
       save({ integEnd: v });
     });
     const autoEnd = resolveIntegEnd({ cfg, term: d.term, assessments: integAssessments() });
+    const tune = h('input', { type: 'checkbox', checked: cfg.recallTune !== false, 'aria-label': 'Adjust review gaps from my results' });
+    tune.addEventListener('change', () => save({ recallTune: tune.checked }));
     return P('Plan settings',
       h('div', { class: 'field', style: 'margin-bottom:6px' }, h('span', {}, 'Hours you can study each day')),
       h('table', { class: 'daygrid' },
@@ -105,8 +106,36 @@ export async function plannerPage(root) {
           h('div', { class: 'mut' }, autoEnd ? `Empty = ${autoEnd} (term end or last INTEG assessment).` : 'Empty = INTEG never ends.')),
         h('label', { class: 'field' }, h('span', {}, 'CPALE each day (h)'), numField(cfg.cpaleFloor, 0, 8, 0.5, v => save({ cpaleFloor: v }), 'CPALE each day', 'h')),
         h('label', { class: 'field' }, h('span', {}, 'Topic length (min)'), numField(cfg.topicMinutes, 10, 120, 5, v => save({ topicMinutes: Math.round(v) }), 'Topic length', 'min')),
-        h('label', { class: 'field' }, h('span', {}, 'Recall length (min)'), numField(cfg.reviewMinutes, 0, 120, 5, v => save({ reviewMinutes: Math.round(v) }), 'Recall length', 'min'))),
+        h('label', { class: 'field' }, h('span', {}, 'Review length (min)'), numField(cfg.reviewMinutes, 0, 120, 5, v => save({ reviewMinutes: Math.round(v), reviewMinutesSet: true }), 'Review length', 'min')),
+        h('label', { class: 'field' }, h('span', {}, 'Got-it line (%)'), numField(cfg.gotIt, 50, 100, 1, v => save({ gotIt: Math.round(v) }), 'Got-it line', '%')),
+        h('label', { class: 'field' }, h('span', {}, 'Re-study line (%)'), numField(cfg.closeLine, 30, 99, 1, v => save({ closeLine: Math.round(v) }), 'Re-study line', '%')),
+        h('label', { class: 'field' }, h('span', {}, 'Questions to count'), numField(cfg.recallMinQ, 5, 100, 1, v => save({ recallMinQ: Math.round(v) }), 'Questions to count', 'q'))),
+      h('label', { class: 'field', style: 'margin-top:10px' }, tune, h('span', { style: 'margin-left:8px' }, 'Adjust review gaps from my results (shorter if I miss, longer if I never do)')),
       h('div', { class: 'mut', style: 'margin-top:10px' }, 'Classes from the INTEG class schedule reduce these hours inside the term. INTEG has the first claim until its end date. After that date CPALE takes every free hour. The CPALE weekly minimum is only a warning; it never cuts INTEG time.'));
+  };
+
+  // ---- reviews: what is already scheduled, how you are retaining, and topics that need re-reading ----
+  const reviewsPanel = () => {
+    const t = today(), cfg = d.cfg, rc = normRecallCfg(cfg), progById = Object.fromEntries(d.prog.map(x => [x.id, x]));
+    const live = new Map(d.nodes.filter(n => n.kind === 'file' && !n.removedAt && n.track === 'integ').map(n => [n.id, n]));
+    const dues = [...dueByTopic(d.recalls, progById).values()].filter(x => live.has(x.topicId));
+    const fc = reviewForecast({ dues: dues.map(x => x.due), perMin: cfg.reviewMinutes, start: t, weeks: 8 });
+    const st = retentionStats(d.recalls, rc), tf = tuneFactor(d.recalls, rc);
+    const weekMin = cfg.hours.reduce((a, v, i) => a + (i === 0 && cfg.sundaysOff !== false ? 0 : v), 0) * 60;
+    const pct = v => Math.round(v * 100) + '%';
+    const leeches = dues.filter(x => x.sched && x.sched.leech);
+    const stat = st.n
+      ? `Last ${st.n} review${st.n === 1 ? '' : 's'}: ${pct(st.retained)} at or above ${rc.close}%, ${pct(st.mastered)} at ${rc.gotIt}% or more. ` + (!rc.tune ? 'Gap adjustment is off.' : st.n < rc.tuneMin ? `Gaps start adjusting after ${rc.tuneMin} reviews.` : tf < 1 ? 'Too many misses, so new gaps are about 10% shorter.' : tf > 1 ? 'Almost no misses, so new gaps are about 10% longer.' : 'Gaps are on target.')
+      : 'No reviews finished yet. Tick a plan item, or press Recall on a topic in the INTEG tracker.';
+    return P('Reviews coming up',
+      h('p', { class: 'mut', style: 'margin:0 0 8px' }, stat),
+      dues.length ? h('table', { class: 'daygrid' },
+        h('tr', {}, h('th', {}, 'Week'), h('th', {}, 'Reviews'), h('th', {}, 'Time')),
+        ...fc.map((w, i) => h('tr', {}, h('td', {}, i === 0 ? `${dayLabel(w.from)} – ${dayLabel(w.to)} (incl. overdue)` : `${dayLabel(w.from)} – ${dayLabel(w.to)}`), h('td', {}, String(w.count)),
+          h('td', { class: weekMin && w.minutes > weekMin * 0.5 ? 'recall-overdue' : '' }, w.count ? hrs(w.minutes) + (weekMin && w.minutes > weekMin * 0.5 ? ' · over half your week' : '') : '–')))) : null,
+      h('div', { class: 'mut', style: 'margin-top:8px' }, `Only reviews that already have a date are counted. Each review you finish adds its next date, so later weeks fill in. Reviews are ${cfg.reviewMinutes} minutes each.`),
+      leeches.length ? h('div', { style: 'margin-top:10px' }, h('b', {}, 'Re-read these, then review again: '),
+        ...leeches.map((x, i) => h('span', {}, i ? ', ' : '', h('a', { href: '#/reader?topic=' + encodeURIComponent(x.topicId) }, (live.get(x.topicId) || {}).name || 'Topic')))) : null);
   };
 
   const horizonToggle = () => h('div', { class: 'tool' },
@@ -184,9 +213,23 @@ export async function plannerPage(root) {
     const remove = track === 'cpale'
       ? () => run(() => db.del('plan', it.id), 'remove plan item')
       : () => run(async () => { await db.put('settings', { key: 'integPlan', items: d.ip.items.filter(x => x.id !== it.id) }); }, 'remove integ item');
+    // An INTEG tick writes the work to each topic's Tracker record: the minutes and the plan date.
+    const tickTopics = async on => {
+      for (const t of it.topics || []) {
+        const cur = await db.get('progress', t.id);
+        const rec = cur || { id: t.id };
+        // A tick is work done today, so the topic stops counting as idle in the Tracker.
+        const next = on ? { ...planTick(rec, it), updatedAt: new Date().toISOString() } : { ...planUntick(rec, it) };
+        // The first review is scheduled for the next study day, so nobody has to remember to start it.
+        const reviewed = d.recalls.some(r => r.topicId === t.id && r.status === 'completed');
+        if (on && !reviewed && !rec.firstRecallDue) { next.firstRecallDue = placeDue(today(), 1); next.firstRecallFrom = it.id; }
+        if (!on && rec.firstRecallFrom === it.id) { delete next.firstRecallDue; delete next.firstRecallFrom; }
+        await db.put('progress', next);
+      }
+    };
     done.addEventListener('change', track === 'cpale'
       ? () => run(() => db.put('plan', { ...it, done: done.checked }), 'plan item')
-      : () => run(async () => { await db.put('settings', { key: 'integPlan', items: d.ip.items.map(x => (x.id === it.id ? { ...x, done: done.checked } : x)) }); }, 'integ done'));
+      : () => run(async () => { await db.put('settings', { key: 'integPlan', items: d.ip.items.map(x => (x.id === it.id ? { ...x, done: done.checked } : x)) }); await tickTopics(done.checked); }, 'integ done'));
     const min = h('input', { type: 'number', min: 0, max: 600, step: 5, value: it.minutes, style: 'width:72px', 'aria-label': 'Minutes for ' + it.date });
     min.addEventListener('change', () => {
       const v = Math.max(0, Math.min(600, Math.round((Number(min.value) || 0) / 5) * 5));
@@ -245,6 +288,7 @@ export async function plannerPage(root) {
       h('h1', {}, 'Planner'),
       h('p', { class: 'mut', style: 'margin-top:0' }, `One plan for INTEG and CPALE. ${block ? `Academic phase: ${block.name}. ` : ''}${cfg.integEnd ? `INTEG is first until ${cfg.integEnd}.` : 'INTEG has no end date yet, so it stays first.'} Start work from Study.`),
       settingsPanel(),
+      reviewsPanel(),
       planPanel());
   };
   try { await load(); draw(); } catch (e) { report(e, 'planner'); }

@@ -1,7 +1,7 @@
 import { h, report, toast } from './ui.js';
 import * as db from './db.js';
 import { localISO, overall, SUBJECTS, nodeTrack } from './model.js';
-import { pullDueBeforeAssessment, dueStatus } from './recall.js';
+import { pullDueBeforeAssessment, dueStatus, dueByTopic } from './recall.js';
 import { addDays } from './planner.js';
 import { activeBlock, daysTo } from './sprint2.js';
 import { normTask, classEntries, KIND_NAMES, isOverdue, KINDS } from './tasks.js';
@@ -28,7 +28,7 @@ export async function calendarPage(root) {
       term: (await db.get('settings', 'integTerm')) || { start: '', end: '' },
       exam: isDate(String(examRec.date || '')) ? examRec.date : '',
       assess: (await db.all('assessments')).filter(a => !a.removedAt), aRows: await db.all('assessmentRows'), types: await db.assessTypes(),
-      ipRec: (await db.get('settings', 'integPlan')) || {}, nodes: await db.all('nodes'), recalls: await db.all('recalls'),
+      ipRec: (await db.get('settings', 'integPlan')) || {}, nodes: await db.all('nodes'), recalls: await db.all('recalls'), prog: await db.all('progress'),
       integPlan: [],
       events: (((await db.get('settings', 'personalEvents')) || {}).items || []).filter(e => e && isDate(String(e.date || '')))
     };
@@ -57,17 +57,12 @@ export async function calendarPage(root) {
     for (const r of d.aRows) (aBy.get(r.assessmentId) || aBy.set(r.assessmentId, []).get(r.assessmentId)).push(r);
     const aScore = a => overall(aBy.get(a.id) || []).score;
     const tName = id => (d.types.find(t => t.id === id) || { name: 'Assessment' }).name;
-    // INTEG recalls: the latest completed recall of each live INTEG topic sets its next due date.
-    const latest = new Map();
-    for (const r of d.recalls.filter(r => r.status === 'completed' && r.nextDue)) {
-      const old = latest.get(r.topicId);
-      if (!old || String(r.completedAt).localeCompare(String(old.completedAt)) > 0 || (r.completedAt === old.completedAt && String(r.createdAt).localeCompare(String(old.createdAt)) > 0)) latest.set(r.topicId, r);
-    }
-    const recallEntries = [...latest.values()].map(r => {
-      const topic = d.nodes.find(n => n.id === r.topicId && n.kind === 'file' && nodeTrack(n) === 'integ' && !n.removedAt);
+    // INTEG reviews: each live INTEG topic has one due date (its latest review's next date, or the first review a plan tick scheduled).
+    const recallEntries = [...dueByTopic(d.recalls, Object.fromEntries((d.prog || []).map(p => [p.id, p]))).values()].map(x => {
+      const topic = d.nodes.find(n => n.id === x.topicId && n.kind === 'file' && nodeTrack(n) === 'integ' && !n.removedAt);
       if (!topic) return null;
-      const events = d.assess.filter(a => trackOf(a) === 'integ' && a.subject === topic.subject && a.date && d.aRows.some(x => x.assessmentId === a.id && x.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
-      const due = pullDueBeforeAssessment(r.nextDue, events, topic.id, today, r.completedAt || today);
+      const events = d.assess.filter(a => trackOf(a) === 'integ' && a.subject === topic.subject && a.date && d.aRows.some(r => r.assessmentId === a.id && r.groupId === topic.id)).map(a => ({ topicId: topic.id, date: a.date }));
+      const due = pullDueBeforeAssessment(x.due, events, topic.id, today, x.completedAt || today);
       return { type: 'recall', kind: 'integ', date: due, title: topic.name, subject: topic.subject, topicId: topic.id, state: dueStatus(due, today), id: 'recall:' + topic.id };
     }).filter(Boolean);
     const entries = [

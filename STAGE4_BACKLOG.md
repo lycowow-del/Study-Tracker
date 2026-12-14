@@ -449,7 +449,7 @@ These items remain in the Stage 3 record. Stage 4 must verify current status and
 
 **Checks run:** `node tests/plan-rules.test.mjs` (passes), the 0.40.1 model test still fails at `round trip integ` exactly as it did before this phase, and every route opened in a browser with no console errors and an empty error log.
 
-**Still open from this phase:** ticking an INTEG plan item does not yet write the topic's progress in the Tracker; the INTEG plan and the CPALE plan are shown together but still stored in separate places.
+**Still open from this phase:** the INTEG plan and the CPALE plan are shown together but still stored in separate places (left as is on purpose: merging means a database migration for no visible gain). Ticking an INTEG plan item writing to the Tracker was built in 0.44.3.
 
 ### 0.42.3 (built)
 
@@ -572,3 +572,24 @@ Reference the user named: the Microsoft Edge PDF viewer.
 - [x] **0.44.5 — Find in document.** Ctrl+F (or the magnifier) opens a find box on the page view: match count, Enter / Shift+Enter or the arrows to step (wraps round), the current match in orange and the rest in yellow, Esc closes. Searches all pages, ignores case, matches across line breaks. F3 steps too.
 - [x] **0.44.5 — Notes.** A note pin can be pressed with the Select, Highlight, Underline or Note tool to open it (a pin under a pen stroke or box still opens). Hovering a pin shows its text. The note box is scrolled fully into view when the pin is near the bottom of the screen.
 - Not included: moving a mark after it is drawn, a highlighter-style pen, OCR (still shelved).
+
+
+### 0.45.0 — spaced repetition: ease, scores, board date (built for INTEG; CPALE next)
+
+Goal behind it: retention, and topping the boards. Board date 22 October 2027 (the exam date in Settings is used; this is the fallback).
+
+- [x] **Results come from a score.** After a review you enter questions right out of the total. Got it is 90% or more (setting, 92% if you raise it), Close is 85% to under 90%, Weak is below 85%. At least 10 questions count (setting); 20 is better. The old three buttons stay as "No questions this time? Rate it yourself". The typed recall is now optional (Go to my score).
+- [x] **Ease per topic.** New topics walk 1 day, 3 days, then 7 after Got it (4 after Close). After that: Got it = previous gap x ease (starts 2.0, +0.05 each time, kept between 1.3 and 2.6; counted from the real gap if you were late, at most double). Close = same gap, ease -0.10. Weak = a lapse: 1 day, 3 days, then 40% of the old gap (at least 3), ease -0.20. A Weak in the first steps restarts them and is not a lapse. Four lapses mark a topic "Re-read notes".
+- [x] **Evidence nudge.** Tracker mastery and quiz accuracy (last 30 days, 5+ questions) multiply growth only when both exist and agree: both 80%+ is x1.15, both under 60% is x0.8.
+- [x] **Board date.** No gap longer than half the days left, so reviews tighten towards the exam and every topic is reviewed in the last week.
+- [x] **Sundays and crowding.** A Sunday date moves back to Saturday for gaps of 3+ days (forward to Monday for shorter). Gaps of 7+ days may move one day to a lighter day.
+- [x] **Pass-rate adjustment.** Over the last 20 reviews (at least 10): under 80% at or above the re-study line makes new gaps 10% shorter, over 95% makes them 10% longer. Switch in Plan settings. The Planner shows the figures.
+- [x] **First review is automatic.** Ticking an INTEG plan item schedules the topic's first review for the next study day if it has none (untick removes it). It also shows in the Tracker and the Calendar.
+- [x] **Planner.** Review length defaults to 30 minutes (a length you typed yourself is kept). Reviews are ranked by how late they are for their own gap, then lapses, then weak results. A block that fits one review always gets one (cap is still half the block). New panel "Reviews coming up": eight weeks of reviews already scheduled with hours (warns over half a week), retention figures, and topics to re-read. New settings: Got-it line, Re-study line, Questions to count, Adjust gaps from my results.
+- [x] **Weak lowers confidence** to Low in the Tracker (a topic with every phase ticked is still not flagged by the existing rule).
+- [x] **Existing reviews carry over.** Old recalls are replayed through the new model the next time you finish a review on that topic. Their stored next dates stay until then.
+- [x] Tests: `tests/recall-engine.test.mjs` (26), `tests/plan-recall.test.mjs` (6), `tests/viewer-helpers.test.mjs` (13). Browser-tested: old history, scored and manual reviews, short sets refused, Weak, tick and untick, planner panel, calendar.
+- [ ] **CPALE reviews** on the same model (198 topics, exam weight in the ranking, a subject floor).
+- [ ] Review scores do not yet feed Assessment History or quiz accuracy.
+- [ ] The 0.40.1 `round trip integ` model test: the test file was not in the zip. Upload tests/model.test.mjs to chase it.
+- [ ] 85/15 CPALE split: set aside. Reviews and weight x need cover it.

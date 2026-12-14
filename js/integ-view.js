@@ -9,7 +9,7 @@ import { trackOf, entriesForType, typeAverage } from './track.js';
 import { buildIntegPlan, rankSubjects } from './integ-plan.js';
 import { OPTIONAL_COLS, summarize, stagesOf, scoreOf, needsReview, reviewReason, statusOf, withStage, parseTopicNames, phasesFor, normPhases, weightTotal, balanceWeights, newPhaseId, integTopics, subjectMastery, pickTopics, normName } from './integ-topics.js';
 import { isDate } from './sprint2.js';
-import { addCalendarDays, nextDueDate, pullDueBeforeAssessment, dueStatus } from './recall.js';
+import { addCalendarDays, pullDueBeforeAssessment, dueStatus, completeRecall, bandOf, pctOf, bandToRating, ratingToBand, BAND_LABEL, bandOfRecall, dueByTopic, normRecallCfg } from './recall.js';
 
 const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const fmt = n => (n == null || !Number.isFinite(n) ? '–' : (Math.round(n * 100) / 100).toFixed(2));
@@ -17,7 +17,7 @@ const hrs = n => (Math.round(n * 10) / 10) + ' h';
 
 export async function integPage(root) {
   const query = new URLSearchParams((location.hash.split('?')[1] || ''));
-  const S = { tab: query.get('tab') || 'dashboard', subj: query.get('subj') || getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null, filter: 'all', q: '', refocus: false, recallTopicId: query.get('recall') || '', recallText: '', recallSubmitted: false };
+  const S = { tab: query.get('tab') || 'dashboard', subj: query.get('subj') || getSubj(), calMonth: localISO().slice(0, 7), calDay: localISO(), calScope: 'integ', horizon: 7, preview: null, filter: 'all', q: '', refocus: false, recallTopicId: query.get('recall') || '', recallText: '', recallSubmitted: false, recallRight: '', recallTotal: '20' };
   setSubj(S.subj);
   if (!['dashboard', 'grades', 'tracker', 'results', 'classes'].includes(S.tab)) S.tab = 'dashboard';
   let progress = {}, classes = [], rows = [], term = { start: '', end: '' }, plan = null, tasks = [], assess = [], aRows = [], recalls = [], types = [], cats = [], scoreMap = new Map(), exam = '', ip = { items: [], mode: 'order', order: [...SUBJECTS] }, cpaleItems = [], nodes = [], phCfg = {}, hiddenCols = new Set();
@@ -137,9 +137,15 @@ export async function integPage(root) {
   const topicRecalls = id => recalls.filter(r => r.topicId === id);
   const completedRecalls = id => topicRecalls(id).filter(r => r.status === 'completed').sort((a, b) => String(a.completedAt).localeCompare(String(b.completedAt)) || String(a.createdAt).localeCompare(String(b.createdAt)));
   const topicAssessmentEvents = id => assess.filter(a => !a.removedAt && trackOf(a) === 'integ' && a.date && a.date >= localISO() && aRows.some(r => r.assessmentId === a.id && r.groupId === id)).map(a => ({ topicId: id, date: a.date }));
+  // One due date per topic (cached until the data reloads): the latest review's next date, or the first review a plan tick scheduled.
+  let dueCache = { r: null, p: null, map: new Map() };
+  const dueInfo = id => {
+    if (dueCache.r !== recalls || dueCache.p !== progress) dueCache = { r: recalls, p: progress, map: dueByTopic(recalls, progress) };
+    return dueCache.map.get(id) || null;
+  };
   const dueForTopic = id => {
-    const done = completedRecalls(id), stored = done.at(-1)?.nextDue || '';
-    return stored ? pullDueBeforeAssessment(stored, topicAssessmentEvents(id), id, localISO(), done.at(-1)?.completedAt || localISO()) : '';
+    const info = dueInfo(id);
+    return info ? pullDueBeforeAssessment(info.due, topicAssessmentEvents(id), id, localISO(), info.completedAt || localISO()) : '';
   };
   const openRecall = async topic => {
     S.recallTopicId = topic.id; S.recallSubmitted = false;
@@ -155,9 +161,17 @@ export async function integPage(root) {
     await db.put('recalls', draft);
     const index = recalls.findIndex(r => r.id === draft.id); if (index >= 0) recalls[index] = draft; else recalls.push(draft);
   };
-  const finishRecall = async rating => {
+  // input: { score: { correct, total } } for a question set, or { rating } when there were no questions.
+  const finishRecall = async input => {
     const topic = topicNodes().find(n => n.id === S.recallTopicId); if (!topic) return;
     const history = completedRecalls(topic.id), attemptNo = history.length + 1, completedAt = localISO();
+    const rc = normRecallCfg(plan);
+    let band, score = null;
+    if (input.score) {
+      const correct = Number(input.score.correct), total = Number(input.score.total), pct = pctOf(correct, total);
+      score = { correct, total, pct }; band = bandOf(pct, rc);
+    } else band = ratingToBand(input.rating);
+    const rating = bandToRating(band);
     const topicRows = aRows.filter(r => {
       const a = assess.find(x => x.id === r.assessmentId), type = types.find(x => x.id === (a || {}).typeId) || {};
       const evidenceType = type.activity === 'Quiz' || /quiz|exam|test|preboard/i.test(`${type.name || ''} ${a?.name || ''}`);
@@ -167,11 +181,22 @@ export async function integPage(root) {
     const quizTotal = topicRows.reduce((sum, r) => sum + Number(r.total || 0), 0), quizAnswered = topicRows.reduce((sum, r) => sum + Number(r.total || 0) - Number(r.unanswered || 0), 0), quizCorrect = topicRows.reduce((sum, r) => sum + Number(r.correct || 0), 0);
     const quizAccuracy = quizTotal >= 5 && quizAnswered ? 100 * quizCorrect / quizAnswered : null;
     const trackerMastery = scoreOf(progress[topic.id] || {}, phasesFor(phCfg, topic.subject));
-    const nextDue = nextDueDate({ completedAt, attemptNo, rating, trackerMastery, quizAccuracy });
-    const rec = { id: uid(), topicId: topic.id, subject: topic.subject, topicName: topic.name, status: 'completed', attemptNo, response: S.recallText.trim(), rating, completedAt, createdAt: nowISO(), nextDue, evidence: { trackerMastery, quizAccuracy, quizQuestions: quizTotal } };
+    // Reviews already due on each day, so a new date can move a day off a crowded one.
+    if (dueCache.r !== recalls || dueCache.p !== progress) dueInfo('');
+    const crowd = {};
+    for (const [id, info] of dueCache.map) if (id !== topic.id) crowd[info.due] = (crowd[info.due] || 0) + 1;
+    const out = completeRecall({ prior: history, all: recalls.filter(r => r.status === 'completed'), completedAt, band, trackerMastery, quizAccuracy, cfg: plan, boardDate: isDate(exam) ? exam : '', load: crowd });
+    const rec = { id: uid(), topicId: topic.id, subject: topic.subject, topicName: topic.name, status: 'completed', attemptNo, response: S.recallText.trim(), rating, band, score, completedAt, createdAt: nowISO(), nextDue: out.nextDue, sched: out.sched, evidence: { trackerMastery, quizAccuracy, quizQuestions: quizTotal } };
     await db.put('recalls', rec); await db.del('recalls', `draft:${topic.id}`);
-    S.recallTopicId = ''; S.recallText = ''; S.recallSubmitted = false;
-    await load(); toast(`Recall saved · next due ${nextDue}`); draw();
+    // A Weak result lowers the topic's confidence to Low, so the Tracker and the planner treat it as weak.
+    if (band === 'weak') {
+      const cur = progress[topic.id] || { id: topic.id }, v = Number(cur.self);
+      await db.put('progress', { ...cur, self: Number.isInteger(v) && v >= 1 && v < 4 ? v : 4, updatedAt: nowISO() });
+    }
+    S.recallTopicId = ''; S.recallText = ''; S.recallSubmitted = false; S.recallRight = ''; S.recallTotal = '20';
+    await load();
+    toast(`${BAND_LABEL[band]}${score ? ` · ${score.correct}/${score.total} (${score.pct}%)` : ''} · next review ${out.nextDue}${band === 'weak' ? ' · confidence set to Low' : ''}${out.sched.leech ? ' · re-read your notes for this topic' : ''}`);
+    draw();
   };
   const deleteRecallHistory = topic => {
     if (!confirm(`Delete all Recall attempts and drafts for “${topic.name}”? This cannot be undone.`)) return;
@@ -218,8 +243,10 @@ export async function integPage(root) {
       const notesBtn = h('a', { class: 'chip2', href: '#/reader?topic=' + encodeURIComponent(t.id), title: 'Open this topic\u2019s notes' }, 'Notes');
       const cells = [h('th', { scope: 'row', class: 'tp' }, h('div', { class: 'tp-box' }, name, h('button', { class: 'trk-x', 'aria-label': 'Remove ' + t.name, title: 'Remove topic', onclick: () => removeTopic(t) }, '×'))),
         ...ph.map(tick), h('td', { class: 'addc' }),
-        h('td', {}, h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('i', { class: sc >= 100 ? 'ok' : '', style: `width:${sc}%` })), h('b', {}, Math.round(sc) + '%'))),
-        h('td', {}, h('div', { class: 'recall-action' }, notesBtn, recallBtn, due ? h('small', { class: dueState === 'overdue' ? 'recall-overdue' : dueState === 'due' ? 'recall-due' : 'mut' }, `${dueState === 'overdue' ? 'Overdue' : dueState === 'due' ? 'Due today' : 'Next'} · ${due}`) : h('small', { class: 'mut' }, topicRecalls(t.id).some(r => r.status === 'draft') ? 'Draft saved' : 'Not scheduled')) )];
+        h('td', {}, h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('i', { class: sc >= 100 ? 'ok' : '', style: `width:${sc}%` })), h('b', {}, Math.round(sc) + '%')),
+          Number(rec.planMin) > 0 ? h('small', { class: 'mut', title: 'Minutes ticked in the Planner' }, `Plan ${Math.round(Number(rec.planMin))} min`) : null),
+        h('td', {}, h('div', { class: 'recall-action' }, notesBtn, recallBtn, due ? h('small', { class: dueState === 'overdue' ? 'recall-overdue' : dueState === 'due' ? 'recall-due' : 'mut' }, `${dueState === 'overdue' ? 'Overdue' : dueState === 'due' ? 'Due today' : 'Next'} · ${due}`) : h('small', { class: 'mut' }, topicRecalls(t.id).some(r => r.status === 'draft') ? 'Draft saved' : 'Not scheduled'),
+          dueInfo(t.id) && dueInfo(t.id).sched && dueInfo(t.id).sched.leech ? h('small', { class: 'recall-overdue', title: 'Weak four or more times. Re-read and rewrite your notes for this topic, then review again.' }, 'Re-read notes') : null) )];
       if (show('discussed')) {
         const talked = h('input', { type: 'checkbox', checked: !!rec.discussedOn, 'aria-label': 'Discussed: ' + t.name });
         talked.addEventListener('change', () => patchProgress(t, { discussedOn: talked.checked ? (rec.discussedOn || today) : '' }));
@@ -265,22 +292,48 @@ export async function integPage(root) {
       textarea.addEventListener('input', () => { S.recallText = textarea.value; });
       textarea.addEventListener('blur', () => saveRecallDraft().catch(e => report(e, 'save recall draft')));
       const submit = h('button', { class: 'btn-primary', disabled: S.recallSubmitted, onclick: async () => {
-        if (!S.recallText.trim()) { toast('Write what you remember before submitting.', 'err'); return; }
+        if (!S.recallText.trim()) { toast('Write what you remember first, or press Go to my score.', 'err'); return; }
         try { await saveRecallDraft(); S.recallSubmitted = true; draw(); } catch (e) { report(e, 'submit recall'); }
       } }, 'Submit recall');
-      const ratings = [['forgot', 'Forgot'], ['partly', 'Partly remembered'], ['got-it', 'Got it']];
+      const skip = h('button', { onclick: async () => { try { await saveRecallDraft(); S.recallSubmitted = true; draw(); } catch (e) { report(e, 'submit recall'); } } }, 'Go to my score');
+      const rc = normRecallCfg(plan);
+      // The result comes from your score on a set of questions. Rating it yourself is the fallback.
+      const right = h('input', { type: 'number', min: 0, step: 1, class: 'num', value: S.recallRight, 'aria-label': 'Questions right' });
+      const total = h('input', { type: 'number', min: 1, step: 1, class: 'num', value: S.recallTotal, 'aria-label': 'Total questions' });
+      const live = h('div', { class: 'recall-live', style: 'margin:6px 0;font-weight:600' });
+      const calc = () => {
+        S.recallRight = right.value; S.recallTotal = total.value;
+        const c = Number(right.value), t = Number(total.value);
+        if (right.value === '' || !Number.isFinite(c) || !Number.isFinite(t) || t <= 0 || c < 0 || c > t) { live.textContent = ''; return null; }
+        const pct = pctOf(c, t), b = bandOf(pct, rc);
+        live.textContent = `${pct}% · ${BAND_LABEL[b]}${t < rc.minQ ? ` · use at least ${rc.minQ} questions for it to count` : ''}`;
+        return { c, t, b };
+      };
+      right.addEventListener('input', calc); total.addEventListener('input', calc); calc();
+      const saveScore = h('button', { class: 'btn-primary', onclick: () => {
+        const r = calc();
+        if (!r) { toast('Enter how many you got right, and the total.', 'err'); return; }
+        if (r.t < rc.minQ) { toast(`Use at least ${rc.minQ} questions, or rate it yourself below.`, 'err'); return; }
+        finishRecall({ score: { correct: r.c, total: r.t } }).catch(e => report(e, 'finish recall'));
+      } }, 'Save review');
+      const ratings = [['forgot', 'Weak'], ['partly', 'Close'], ['got-it', 'Got it']];
       return h('section', { class: 'panel recall-panel', style: 'margin-bottom:10px' },
-        h('div', { class: 'hrow1', style: 'justify-content:space-between' }, h('h2', {}, 'Recall · ' + activeRecallTopic.name), h('button', { onclick: () => { S.recallTopicId = ''; S.recallSubmitted = false; draw(); } }, 'Close')),
-        h('p', { class: 'mut' }, 'Write what you can remember without opening your notes. Your draft is saved on this device.'),
+        h('div', { class: 'hrow1', style: 'justify-content:space-between' }, h('h2', {}, 'Review · ' + activeRecallTopic.name), h('button', { onclick: () => { S.recallTopicId = ''; S.recallSubmitted = false; draw(); } }, 'Close')),
+        S.recallSubmitted
+          ? h('p', { class: 'mut' }, `Answer a set of at least ${rc.minQ} questions or problems on this topic, new ones if you can, then enter your score. Got it is ${rc.gotIt}% or more, Close is ${rc.close}% to ${rc.gotIt - 0.1}%, and Weak is below ${rc.close}%.`)
+          : h('p', { class: 'mut' }, 'Write what you can remember without opening your notes, or go straight to your score. Your draft is saved on this device.'),
         textarea,
         S.recallSubmitted
-          ? h('div', { class: 'recall-rate' }, h('p', {}, 'Now rate how much you remembered. To check this answer against your notes, open the notes below and press Compare.'), ...ratings.map(([v, label]) => h('button', { class: 'chip2', onclick: () => finishRecall(v).catch(e => report(e, 'finish recall')) }, label)),
-            h('a', { class: 'btnlink', href: '#/reader?topic=' + encodeURIComponent(activeRecallTopic.id) }, 'Open notes and compare'))
-          : h('div', { class: 'tool' }, submit),
-        history.length ? h('details', { class: 'more' }, h('summary', {}, `Past recalls (${history.length})`), ...history.slice().reverse().slice(0, 5).map(r => h('article', { class: 'recall-history' },
-          h('b', {}, `${r.completedAt} · ${r.rating === 'got-it' ? 'Got it' : r.rating === 'partly' ? 'Partly remembered' : 'Forgot'}`),
-          h('p', {}, r.response), h('small', { class: 'mut' }, r.nextDue ? `Next due ${r.nextDue}` : 'No next date')))) : null,
-        topicRecalls(activeRecallTopic.id).length ? h('button', { class: 'danger', onclick: () => deleteRecallHistory(activeRecallTopic) }, 'Delete this topic’s recall history') : null);
+          ? h('div', { class: 'recall-rate' },
+            h('div', { class: 'fieldgrid' }, h('label', { class: 'field' }, h('span', {}, 'Right'), right), h('label', { class: 'field' }, h('span', {}, 'Out of'), total)),
+            live, h('div', { class: 'tool' }, saveScore, h('a', { class: 'btnlink', href: '#/reader?topic=' + encodeURIComponent(activeRecallTopic.id) }, 'Open notes and compare')),
+            h('details', { class: 'more' }, h('summary', {}, 'No questions this time? Rate it yourself'),
+              h('div', { class: 'tool', style: 'margin-top:6px' }, ...ratings.map(([v, label]) => h('button', { class: 'chip2', onclick: () => finishRecall({ rating: v }).catch(e => report(e, 'finish recall')) }, label)))))
+          : h('div', { class: 'tool' }, submit, skip),
+        history.length ? h('details', { class: 'more' }, h('summary', {}, `Past reviews (${history.length})`), ...history.slice().reverse().slice(0, 5).map(r => h('article', { class: 'recall-history' },
+          h('b', {}, `${r.completedAt} · ${BAND_LABEL[bandOfRecall(r)]}${r.score ? ` · ${r.score.correct}/${r.score.total} (${r.score.pct}%)` : ''}`),
+          r.response ? h('p', {}, r.response) : null, h('small', { class: 'mut' }, r.nextDue ? `Next due ${r.nextDue}${r.sched ? ` · gap ${r.sched.interval} d` : ''}` : 'No next date')))) : null,
+        topicRecalls(activeRecallTopic.id).length ? h('button', { class: 'danger', onclick: () => deleteRecallHistory(activeRecallTopic) }, 'Delete this topic’s review history') : null);
     })() : null;
     return h('section', { class: 'panel' },
       recallPanel,

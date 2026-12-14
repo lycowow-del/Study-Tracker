@@ -7,7 +7,7 @@ import { hoursOf } from './integ.js';
 export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
 // hours[getDay()]: index 0 = Sunday. Sunday is 0 by default (day off). Legacy split keys are kept so
 // older saved settings load without a migration; the planner no longer reads them.
-export const DEFAULT_PLAN = { hours: [0, 3, 3, 3, 3, 3, 4], sundaysOff: true, integEnd: '', cpaleFloor: 1, cpaleMinWeekly: 5, reviewMinutes: 20, topicMinutes: 30, blockDays: 3, focus: 3, integBudget: 2, integOverrides: {}, splitMode: 'auto', cpaleManual: [1, 1, 1, 1, 1, 1, 1], integManual: [1, 1, 1, 1, 1, 1, 1] };
+export const DEFAULT_PLAN = { hours: [0, 3, 3, 3, 3, 3, 4], sundaysOff: true, integEnd: '', cpaleFloor: 1, cpaleMinWeekly: 5, reviewMinutes: 30, reviewMinutesSet: false, gotIt: 90, closeLine: 85, recallMinQ: 10, recallTune: true, topicMinutes: 30, blockDays: 3, focus: 3, integBudget: 2, integOverrides: {}, splitMode: 'auto', cpaleManual: [1, 1, 1, 1, 1, 1, 1], integManual: [1, 1, 1, 1, 1, 1, 1] };
 const DAY = 864e5;
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const clampNum = (v, min, max, fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
@@ -20,7 +20,13 @@ export function normPlanCfg(value = {}) {
     integEnd: isDay(cfg.integEnd) ? cfg.integEnd : '',
     cpaleFloor: clampNum(cfg.cpaleFloor, 0, 16, 1),
     cpaleMinWeekly: clampNum(cfg.cpaleMinWeekly, 0, 112, 5),
-    reviewMinutes: Math.round(clampNum(cfg.reviewMinutes, 0, 120, 20)),
+    // 0.45.0: reviews are question sets, so they default to 30 minutes. A length you typed yourself is kept.
+    reviewMinutes: Math.round(clampNum(cfg.reviewMinutesSet === true ? cfg.reviewMinutes : DEFAULT_PLAN.reviewMinutes, 0, 120, 30)),
+    reviewMinutesSet: cfg.reviewMinutesSet === true,
+    gotIt: clampNum(cfg.gotIt, 50, 100, 90),
+    closeLine: Math.min(clampNum(cfg.gotIt, 50, 100, 90) - 1, clampNum(cfg.closeLine, 30, 99, 85)),
+    recallMinQ: Math.round(clampNum(cfg.recallMinQ, 5, 100, 10)),
+    recallTune: cfg.recallTune !== false,
     topicMinutes: Math.round(clampNum(cfg.topicMinutes, 10, 120, 30)),
     integBudget: clampNum(cfg.integBudget, 0, 16, 0),
     integOverrides: cfg.integOverrides && typeof cfg.integOverrides === 'object' ? cfg.integOverrides : {},
@@ -158,6 +164,20 @@ export function mergePlan(existing, generated, today) {
   return { remove: existing.filter(stale), add: generated.filter(p => !keep.has(p.id)) };
 }
 export const missedItems = (plan, today) => plan.filter(p => p.date < today && !p.done);
+// A ticked INTEG plan item is real study. Its topics keep the minutes and the plan date in the Tracker,
+// once per plan item. Phases stay the user's own claim, so mastery does not change here.
+const tickShare = item => Math.round((Number(item && item.minutes) || 0) / Math.max(1, ((item && item.topics) || []).length));
+const tickList = rec => (Array.isArray(rec && rec.planTicks) ? rec.planTicks : []).map(String);
+export function planTick(rec, item) {
+  const r = { ...(rec || {}) }, id = String((item && item.id) || ''), ticks = tickList(r);
+  if (!id || ticks.includes(id)) return r;
+  return { ...r, planMin: Math.max(0, Math.round(Number(r.planMin) || 0) + tickShare(item)), planTicks: [...ticks, id], lastPlanDate: String((item && item.date) || r.lastPlanDate || '') };
+}
+export function planUntick(rec, item) {
+  const r = { ...(rec || {}) }, id = String((item && item.id) || ''), ticks = tickList(r);
+  if (!id || !ticks.includes(id)) return r;
+  return { ...r, planMin: Math.max(0, Math.round(Number(r.planMin) || 0) - tickShare(item)), planTicks: ticks.filter(x => x !== id) };
+}
 export function weekSummary({ today, cfg, sessions, plan, classes = [], term = null, horizon = 7 }) {
   const mon = mondayOf(today), dates = Array.from({ length: horizon }, (_, i) => addDays(mon, i));
   const allocations = allocateDays({ cfg, dates, classes, term });
