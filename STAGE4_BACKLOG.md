@@ -593,3 +593,317 @@ Goal behind it: retention, and topping the boards. Board date 22 October 2027 (t
 - [ ] Review scores do not yet feed Assessment History or quiz accuracy.
 - [ ] The 0.40.1 `round trip integ` model test: the test file was not in the zip. Upload tests/model.test.mjs to chase it.
 - [ ] 85/15 CPALE split: set aside. Reviews and weight x need cover it.
+
+## Phase 4.7 — Gemini Testbank (design for review)
+
+**Status: design written for review. No feature code until you approve it.**
+
+**Purpose:** make practice quizzes from your own test files. Import a test file, let Gemini split it into questions and tag each one with your Topics catalog, check the result, then build a quiz by topic, mix or subject. You can also export one quiz as a standalone HTML file that scores itself, offline.
+
+**This stays separate from Recall.** A Testbank quiz is practice. It does not tick Notes/Theory/Drills, does not change a recall rating, and does not send note documents. The only thing it may feed is the quiz accuracy that Recall and the Planner already read.
+
+### 1. What a test file is
+
+- You choose the file from this device. The bytes stay on the device, the same rule as the note reader.
+- First supported types: **PDF** and **DOCX** with real text. Same limits as the reader: 25 MB per file, clear message for a scanned PDF with no text.
+- **CSV** with a `question` column comes next, because it imports with no AI cost. Not in the first build.
+- No web address and no OneDrive fetch. A link on a topic row only names the file.
+
+### 2. Data model (migration 11, add only)
+
+- New store `testfiles` (file bytes and file name), kept **out of** `DATA_STORES`: a JSON backup does not carry test files, same rule as `docs`.
+- New stores `questions` and `quizRuns`, kept **inside** `DATA_STORES` so they are backed up and restored.
+- Question record: `id`, `sourceId`, `subject`, `topicIds[]`, `type` (`mcq` | `truefalse` | `identification`), `stem`, `choices[{key,text}]`, `answerKey`, `explanation`, `aiConfidence`, `accepted`, `edited`, `createdAt`, `hash`.
+- Quiz run record: `id`, `builtAt`, `startedAt`, `finishedAt`, `subject`, `topicIds[]`, `count`, `correct`, `accuracy`, `items[{questionId, choice, correct, ms}]`, `savedAssessmentId`.
+- `hash` is a short hash of the normalised stem. It blocks the same question twice from the same file.
+
+### 3. Import: text, then questions
+
+1. **Read the text.** The reader's PDF.js and Mammoth loaders are reused; a small pure module `js/testbank-text.js` turns pages into plain text with page numbers.
+2. **Pick a mode.**
+   - **Sort and tag** a test file that already has clear question blocks (numbered items). Cheaper: the app splits on numbers first, and Gemini is asked only to tag topics and answers.
+   - **Extract with AI** for a messy file. Gemini is asked to return question blocks.
+3. **Chunk the request.** At most about 8,000 words or 40 questions per call. A 100-question file is 3 calls, shown as a progress bar with **Cancel**. One press, no retry loop.
+4. **Show what leaves the device** before the first call: file name, word count, number of planned calls. Nothing is sent until you press **Send to Gemini**.
+5. **Answer keys.** If the file has no answers, Gemini may propose them. Every proposed answer is marked `AI answer — check it` and cannot pass review unmarked.
+6. **Review screen.** A table of questions: stem, choices, answer, topic, keep/remove. You can edit any field and set the topic from the existing catalog picker. Duplicates show `Already in the bank` and are removed by default. **Accept all shown** and **Accept ticked** are the only ways into the bank; nothing is written before that.
+
+### 4. Quiz builder
+
+- Filters: subject, topics (multi), number of questions, type, and **Mix**: `Random`, `Weakest topics first` (uses existing mastery, never the official weight), `Not quizzed yet`.
+- Shuffle questions and choices. Show how many questions match before you build.
+- A quiz can be saved as a named set so the same mix is one press later. Saved sets are records in `questions` metadata, not a new store.
+
+### 5. Quiz runner
+
+- New page `#/quiz`. One question at a time, or a scroll list if you pick it. The answer is hidden until you submit that question.
+- Answers autosave locally, so closing the app does not lose a run.
+- At the end: score, per-question review with the correct answer and the explanation, and **Retake only the wrong ones**.
+- **Results into Assessment History: your decision.** If on, the run writes one assessment with one row per topic, so it counts as quiz accuracy evidence for Recall. If off, the run lives only in `quizRuns`. Never both.
+
+### 6. Export a standalone HTML quiz
+
+- One `.html` file, no network, no key, no link back to Tickmark.
+- Choices: **Immediate feedback** or **Score at the end**; include answers and explanations, or leave them out.
+- Self-scoring in plain JavaScript. Print-friendly. The file is built from a pure template function in `js/testbank-export.js`, so a Node test can check it.
+- Your questions leave the app only as this file, by your own download. Nothing is uploaded.
+
+### 7. Screens and routes
+
+- New nav group **TESTBANK** with one page `#/testbank`: Library (files, question counts, per-topic counts), Import, Build, and Runs.
+- `#/quiz` is the runner, reached from Build or from a saved set.
+- Settings gains **Testbank and AI**: reuse the existing key, model and call counter block. No second key, no second provider.
+
+### 8. Errors, limits, privacy
+
+- Error cases with a clear message and no data change: no key, bad key, 429, offline, file with no text, file too large, Gemini JSON that does not parse, a call cancelled mid-way.
+- A cancelled or failed import keeps the questions already accepted and writes nothing else.
+- The key stays in IndexedDB on this device, as decided for 4.3. It is never in the repo, the ZIP or a backup.
+- Cost guard: calls are counted per day and shown before you send. No background calls, no retry loop.
+
+### 9. Backup and migration
+
+- Migration 11 creates `testfiles`, `questions`, `quizRuns`. Old backups restore with empty stores.
+- A backup carries questions and runs, not the source files. Settings says this in one line.
+- Deleting a test file asks first and removes its questions, its runs stay as history without the source.
+
+### 10. Acceptance criteria
+
+- [ ] A PDF and a DOCX test file open, and the app shows the planned calls and word count before anything is sent.
+- [ ] A 60-question file comes back as editable questions, in page order, with no duplicate stems.
+- [ ] A question with a proposed AI answer cannot be accepted until it is marked checked.
+- [ ] A question gets a topic from the catalog, and the topic count on the library page matches.
+- [ ] A built quiz uses only the chosen subject, topics and mix, and shuffles questions and choices.
+- [ ] A run survives a reload, and its score matches the per-question review.
+- [ ] With results-to-Assessment-History on, one assessment is written; with it off, none is.
+- [ ] An exported HTML quiz opens with the network off, scores itself, and contains no key and no link to Tickmark.
+- [ ] A backup made before this phase still restores; a backup after it restores questions and runs.
+
+### 11. Build order (each part is its own zip, each needs approval)
+
+- **4.7a — 0.46.0:** `testfiles` and `questions` stores, text read, sort/tag mode, review screen, accept into bank. `tests/testbank.test.mjs`.
+- **4.7b — 0.47.0:** AI extract mode, chunking, progress and cancel, duplicate blocking.
+- **4.7c — 0.48.0:** quiz builder, runner, saved sets, optional Assessment History write.
+- **4.7d — 0.49.0:** HTML export.
+- **Later:** CSV import, CPALE/INTEG split views, spaced review of missed questions (only if you ask).
+
+### Decisions needed from you before 4.7a
+
+- [x] **Scope of the first build.** My recommendation: 4.7a only, because it is useful with no AI cost (sort and tag a clean file), and it proves the review screen before AI extraction lands.
+- [x] **File types.** My recommendation: PDF and DOCX first, CSV later.
+- [x] **Where quiz results go.** My recommendation: a setting, default **off**, so a practice quiz never changes your Assessment History by surprise.
+- [x] **AI answers when a file has none.** My recommendation: allow, always marked and always checked by you. The other choice is to refuse and ask you to type the key.
+- [x] **Send size.** My recommendation: 8,000 words or 40 questions per call, with cancel.
+- [x] **Model and key.** My recommendation: reuse the 4.3 device key and `gemini-2.5-flash`. No proxy.
+- [x] **Keep the source file.** My recommendation: yes, on the device only, so re-import needs no file pick. Never in the backup.
+
+### 12. Decisions approved (14 December 2026)
+
+All seven decisions are approved as recommended.
+
+| # | Question | Approved answer |
+|---|---|---|
+| 1 | Scope of the first build | 4.7a only, then a new approval for each later part. |
+| 2 | File types | PDF and DOCX first. CSV comes after 4.7d. |
+| 3 | Where quiz results go | A setting, default **off**. A practice quiz never changes Assessment History by surprise. |
+| 4 | AI answers when a file has none | Allowed, always marked `AI answer — check it`, and you must mark each one checked before accept. |
+| 5 | Send size | 8,000 words or 40 questions per call, with **Cancel**. |
+| 6 | Model and key | Reuse the 4.3 device key and `gemini-2.5-flash`. No proxy, no second key. |
+| 7 | Keep the source file | Yes, on this device only. Never in a backup, the ZIP or the repo. |
+
+### 13. Build detail — 4.7a (version 0.46.0)
+
+**Goal:** a test file becomes questions in the bank with no AI call. The AI modes come in 4.7b.
+
+**Database (migration 11, add only).**
+
+| Store | In the JSON backup | Record |
+|---|---|---|
+| `testfiles` | No, same rule as `docs` | `id`, `name`, `kind` (`pdf` or `docx`), `size`, `subject`, `words`, `addedAt`, `questionCount`, `data` (bytes) |
+| `questions` | Yes, added to `DATA_STORES` | `id`, `sourceId`, `subject`, `topicIds[]`, `type`, `stem`, `choices[{key,text}]`, `answerKey`, `answerText`, `explanation`, `aiConfidence` (null in 4.7a), `accepted`, `edited`, `createdAt`, `hash` |
+| `quizRuns` | Yes, added to `DATA_STORES` | Created empty now so 4.7c needs no second migration. |
+
+- `id` for a question: `q` + time in base 36 + 3 random characters. `sourceId` is the test file id (`tf…`).
+- `hash` is a 32-bit FNV-1a hash of the stem, in base 36. It ignores case, spaces and punctuation. It is checked again on accept, so an edited stem gets a fresh hash.
+- A full reset deletes `testfiles` by hand, like `docs`.
+- Old backups restore with empty `questions` and `quizRuns` because `validateBackup` gives an empty list for a missing store.
+
+**Reading the file (`js/testbank-files.js`).**
+
+- `checkFile` from `doc-text.js` does the checks: type, empty file, 25 MB limit.
+- PDF: the same PDF.js build and worker as the reader. Text runs become lines by their vertical position.
+- DOCX: the same Mammoth build as the reader. `p`, `li` and heading text become lines.
+- No text found: clear message about a scanned or image-only file. Nothing is saved.
+- The bytes are kept in memory until accept, so a discarded import leaves no record.
+
+**Splitting the text (`js/testbank-text.js`, pure, no DOM).**
+
+1. A line starts a new question when it is a number, then `.`, `)` or `-`, then a space: `1.`, `12)`, `Q3:`, `Question 4.`. Numbers have 1 to 3 digits, so `2020.` and `1.5` do not match.
+2. Choices are lines `A.`, `(B)`, `C)` or `D:`, in letter order from A. A line after a choice continues that choice.
+3. A file with choices on one line is split on the letter marks, when at least two marks start at A.
+4. Answer lines: `Answer: B`, `Ans. 2`, `Correct answer: C`, `Key: D`. A single letter becomes `answerKey`. A full choice text is matched to its letter. Any other text becomes `answerText`.
+5. Explanation lines: `Explanation:`, `Why:`, `Reason:`, `Rationale:`, plus the lines after it.
+6. Type: two choices that are both True/False become `truefalse`; two or more choices become `mcq`; no choices become `identification`.
+7. No numbered blocks at all: the app splits on blank lines and shows `No question numbers were found. The app split on blank lines. Check the order.`
+8. `stemHash` makes the duplicate check. `markDuplicates` flags a question when its hash is already in the bank or is earlier in the same import.
+9. Statistics before accept: word count, question count, planned AI calls (`ceil(words / 8000)`).
+
+**Review screen (`js/testbank-view.js`).**
+
+- The page has two tabs: **Library** and **Import**. The nav group **TESTBANK** opens `#/testbank`.
+- Import shows the subject picker, the file button, then a summary line: file name, size, pages, words, questions found, planned AI calls. It says in one line that 4.7a sends nothing to Gemini.
+- One row per question: keep tick, stem (editable), choices (editable, one per line as `A. text`), answer (letter for MCQ, text for identification), explanation, and a topic picker from the live catalog of that subject.
+- A duplicate row shows `Already in the bank` and starts unticked.
+- Nothing is written before **Accept ticked** or **Accept all shown**. A question with no answer cannot be accepted; the screen says which row needs one.
+- **Discard** clears the review and writes nothing.
+- Library lists each file with its subject, size, question count and date, and one Remove button. Remove asks first, deletes that file's questions, and leaves the other files alone. Library also shows the bank total, the count without a topic, and the count per topic.
+
+**Files.**
+
+- New: `js/testbank-text.js`, `js/testbank-files.js`, `js/testbank.js`, `js/testbank-view.js`, `tests/testbank.test.mjs`.
+- Changed: `js/db.js` (schema 11), `js/backup.js` (`questions`, `quizRuns` in `DATA_STORES`), `js/main.js` (nav and route), `js/views.js` (one Settings line), `css/app.css` (review row), `js/version.js` and `sw.js` (0.46.0 and the four new assets), `tests/model.test.mjs` (the backup round-trip fixture now lists every store that `DATA_STORES` holds).
+
+**Tests (`tests/testbank.test.mjs`).** Numbered split; inline choices; answer letter and answer text; true/false; identification; explanation; stem hash stability; duplicate flag; blank-line fallback; choice editing parser; schema version and store names; app version equal in `version.js` and `sw.js`.
+
+**Not in 4.7a.** No Gemini call, no AI extract, no chunking, no quiz builder, no quiz runner, no HTML export, no CSV, no results in Assessment History. `quizRuns` stays empty until 4.7c.
+
+### 14. Build detail — 4.7b (version 0.47.0)
+
+**Goal:** a messy test file becomes questions with Gemini, in parts, with a progress bar and Cancel.
+
+**Mode choice.** After the file is read, the Import tab shows the word count, the local question count and the planned calls. It then offers three buttons:
+
+- **Review the local split**: the 4.7a path. No network.
+- **Extract with Gemini**: opens a confirm panel first.
+- **Choose another file**: clears the import.
+
+The local read happens on pick, so the word count and call count are known before anything is sent.
+
+**Parts (`js/testbank-ai.js`, pure).**
+
+- `chunkText` joins paragraphs up to 8,000 words per call. A paragraph bigger than one call is cut by words. Blank text gives no calls.
+- `buildExtractPrompt` sends: the subject, the part number and total, the 40-question limit, the JSON shape, the answer rule, and the text between `"""` marks.
+- The JSON shape is `{"questions":[{"stem","choices":[{"key","text"}],"answer","explanation","aiAnswer"}]}`.
+- `parseExtract` accepts a plain array, a `{questions:[…]}` object, or a code fence. Bad JSON gives an error and writes nothing. An item with no stem is dropped.
+- Choices may be strings or objects; letters are assigned in order when they are missing. A full answer text that matches a choice becomes that choice's letter.
+- `aiAnswer: true` stays on the question. The review screen marks it `AI answer — check it`.
+
+**The call.**
+
+- `generateJson` in `js/gemini.js` is the 4.3 call with a larger output limit (8,192 tokens for extract, 1,200 for the reader). One call per part, one after another. No retry.
+- The key and model are the 4.3 device settings. No second key, no proxy.
+- Each successful call adds one to the daily call counter shown in Settings.
+- The confirm panel lists the file name, pages, words and the number of calls before the first send.
+
+**Progress and cancel.**
+
+- A progress bar shows `Call N of M` and fills after each part.
+- **Cancel** aborts the call in flight. The parts already received go to review, and the screen says where it stopped. Nothing is written to the bank.
+- A failed call stops the run. The questions already received are kept for review. No automatic retry.
+
+**Duplicates.** A question whose stem hash is already in the bank, or is earlier in the same run, is blocked: it is not shown for review, and the count `N duplicate(s) from Gemini were skipped` is shown.
+
+**Review.** Same table as 4.7a. An AI answer has an `I checked this answer` tick. Accept stops with `Check N AI answer(s) first` while any ticked row has an unchecked AI answer, so no question is dropped without a word. Editing an answer does not tick the box for you.
+
+**Files.** New: `js/testbank-ai.js`, `tests/testbank-ai.test.mjs`. Changed: `js/gemini.js` (shared `generateJson`), `js/testbank-view.js` (mode choice, confirm, progress, cancel, AI answer check), `js/version.js` and `sw.js` (0.47.0 and one new asset), `tests/testbank.test.mjs` (version string).
+
+**Tests (`tests/testbank-ai.test.mjs`).** Part size and the 8,000-word cap; one huge paragraph; empty text; prompt contents; plain array; object and code fence; AI answer flag and explanation; full answer text; prose refused; item without a stem dropped; empty list accepted.
+
+**Not in 4.7b.** No quiz builder, no runner, no HTML export, no CSV, no results in Assessment History, no retry loop, no background send.
+
+### 15. Build detail — 4.7c (version 0.48.0)
+
+**Goal:** build a practice quiz from the bank, answer it, and choose whether the result joins Assessment History.
+
+**Builder (`Build` tab, pure parts in `js/quiz.js`).**
+
+- Filters: subject, topics (none ticked means all), type, number of questions, mix.
+- Mixes: **Random**; **Weakest topics first** (lowest self-rating on the question's topic first, unrated last); **Not quizzed yet** (a question used in an earlier run comes after one that was not).
+- The weakest mix reads your 1-10 self-rating on the topic rows. It never reads the official TOS weight.
+- The panel shows `N question(s) match this build` before you start.
+- The build copies each question into the run, shuffles the choices, and cuts to the count. A run is a snapshot, so deleting a test file later does not break a saved run.
+- **Save this build** keeps the filters and the count as a named record. Two extra buttons: **Start** and **Delete**.
+- Saved builds live in `settings` under the key `testbankSets` (`{ key, value: [...] }`, the same pattern as `assessTypes`). The 4.7 design said "records in `questions` metadata"; a separate `settings` key is cleaner, because the `questions` store must hold questions only or every bank count would be wrong.
+
+**Run record (`quizRuns`, from migration 11).**
+
+`id`, `builtAt`, `startedAt`, `finishedAt`, `subject`, `topicIds[]`, `count`, `correct`, `accuracy`, `items[]`, `savedAssessmentId`.
+
+Each item keeps `questionId`, `type`, `stem`, `choices[]`, `answerKey`, `answerText`, `explanation`, `topicIds[]`, `choice`, `correct` (`true`, `false` or `null`) and `ms`.
+
+**Runner (`#/quiz?run=…`, `js/quiz-view.js`).**
+
+- One question at a time. The answer is hidden until you submit that question.
+- A choice question uses one big button per choice. An identification question uses a text box; case, spacing and punctuation are ignored.
+- After submit: **Correct** or **Not correct**, the right answer, the explanation, then **Next question**.
+- Each answer is saved on the device at once. Closing the app and opening the same run continues at the first unanswered question.
+- The header shows the subject, `Question N of M`, how many are answered and how many are correct.
+- **Save and leave** goes back to the Testbank; the run stays open.
+- The result shows `X of Y correct` and the percentage, then a table of every question with your answer and the right answer.
+- **Retake the wrong ones** starts a new run from the wrong items only, with their answers cleared.
+
+**Results into Assessment History.**
+
+- Setting: `testbankCfg.writeAssessments`, default **off**. The Build tab has the tick.
+- When on, `finish` writes one assessment named `Testbank quiz` with one row per topic: `mode: 'count'`, correct and total from the finished questions.
+- Name, subject, date and attempt number follow the Assessment History rules: the same name repeats as attempt 2, 3 and so on (`attemptInfo`).
+- The type is the first enabled tool for the subject whose name contains "Quiz", else the first enabled tool.
+- A question with no topic cannot join a breakdown. It is left out of the rows and counted in the notes. If no question has a topic, nothing is written and a message says so.
+- When off, the run stays only in `quizRuns` and the Testbank.
+- `savedAssessmentId` on the run marks the written assessment, so a finish is never written twice.
+
+**Runs tab.** Every run, newest first: start time, subject, score or progress, status (`Open`, `Finished`, `Finished · in Assessment History`), **Continue** or **Open**, and **Retake wrong (N)**.
+
+**Files.** New: `js/quiz.js`, `js/quiz-view.js`, `tests/quiz.test.mjs`. Changed: `js/testbank.js` (sets, setting, runs), `js/testbank-view.js` (Build and Runs tabs), `js/main.js` (`#/quiz` route), `css/app.css` (answer buttons), `js/version.js` and `sw.js` (0.48.0 and two new assets), `tests/testbank.test.mjs` (version string).
+
+**Tests (`tests/quiz.test.mjs`).** Shuffle; filters; weakest order; not-quizzed order; item snapshot; count and matched; empty match; letter answer; text answer; score; wrong-only retake; assessment rows, notes, date, attempt, minutes; no topic and unanswered write nothing.
+
+**Not in 4.7c.** No HTML export (4.7d), no CSV, no scroll-list mode, no spaced review of missed questions, no timer limit.
+
+### 16. Build detail — 4.7d (version 0.49.0)
+
+**Goal:** one quiz becomes one `.html` file that opens offline, scores itself, and does not need the app.
+
+**Structure.** This follows the reviewer template the user supplied (`Reviewer-Master-Word-Paste-Template-v2.html`): sticky top bar with the answered count and a progress bar, exam head with subject tag, title, meta and coverage, topic pills, one banner per topic, question cards with A-D choices, a submit card, a summary modal with stats and weakpoints, wrong-only filter, reset, and a print style. The app name and any link back to it are absent.
+
+**Data mapping (`js/testbank-export.js`, pure).**
+
+- Input: a finished run, or a fresh build from the Build tab, plus the catalog topic list.
+- Choice items: the exported choices keep their run order, and the answer becomes the letter of that position. So a shuffle cannot point at the wrong letter.
+- True or false: two choices. Identification: a text box; case, spacing and punctuation are ignored.
+- A question with no topic goes under `General`, last.
+- Items are grouped by topic and numbered in page order.
+- Answers on and a question has no usable answer: the item is left out and the count is reported. Answers off: the file is a question sheet with no scoring, and every item is kept.
+- The storage key carries the title, the build date and the item ids, so two exported files never share answers.
+
+**Page behaviour.**
+
+- Two modes: **score at the end** (default) or **check each answer right away**. The export panel has both ticks: immediate feedback, and include answers and explanations.
+- Answers save in `localStorage` under the file's own key, so closing the page does not lose a run.
+- Submit with unanswered items asks first; they are scored as incorrect. After grading the page locks, shows the score, per-question rationale, wrong-only filter, and the summary.
+- Explanations keep the `Trap:` split. The print style turns the page light and hides the buttons.
+
+**Files.** New: `js/testbank-export.js`, `tests/testbank-export.test.mjs`. Changed: `js/testbank-view.js` (export panel and the Build/Runs buttons, download), `js/version.js` and `sw.js` (0.49.0 and one new asset).
+
+**Tests (`tests/testbank-export.test.mjs`).** Topic order and numbering; remapped answer after a shuffle; answer found by text; true/false; identification; no-answer item dropped or kept; General topic; one file with the reviewer sections and no outside URL, app name, key or provider; a stem cannot break out of the data script; question data present; immediate flag; version parity and the new cached asset.
+
+**Not in 4.7d.** No Excel export, no CSV, no set splitting, no timer, no score sent back to the app.
+
+
+## Merge 0.50.0 — week planner + testbank (19 December 2026)
+
+Two builds branched from 0.45.0 and both used the number 0.46.0: the **week planner** (clock-time grid) and the **Testbank** (4.7a to 4.7d, numbered 0.46.0 to 0.49.0). 0.50.0 carries both. Nothing in either feature was rewritten. The Testbank build was the base; the week planner files were laid over it (`week-engine.js`, `week-view.js`, `planner.js`, `planner-view.js`, `calendar.js`, `ics.js`, the week grid CSS, two tests). `sw.js` caches both sets of assets. Version checks in the two testbank tests now expect 0.50.0.
+
+### Week planner: clock times, drag to move (built on its own branch as 0.46.0, shipped in the merge)
+
+The Planner page is now a weekly timetable, like the Edge-style grid the user liked. Logic kept: INTEG first until its end date, class today / yesterday / tomorrow, assessments, weakest subject, reviews first, board date, Sundays off, tick writes to the Tracker.
+
+- [x] **Study windows.** A start and end for each day (default 10:00 to 19:00, Thursday from 08:00, Sunday off), plus lunch (12:00, 60 min), break between blocks (15), stop before a class (30), rest after a class (15), longest block (150), shortest study block (30), and "no studying after my last class".
+- [x] **Free time by the clock.** Window minus every class (with the buffer and rest), minus everything after the last class, minus lunch. Real schedule check: Mon and Wed 10-12 and 1-7; Tue 10-12 and 1-4; Thu 8-11:30 and 3:15-4:00; Fri and Sat 10-12 and 1-2:30. About 30 study hours a week.
+- [x] **Layout.** Due reviews first (one Reviews block, 30 minutes each, ranked, at most half the day), a study block, the CPALE slice (1 h on days with 3+ free hours), then more study blocks. Study blocks are one subject each. After INTEG ends the whole free day is CPALE.
+- [x] **Subject choice.** The longest block in the 3 hours before a class prepares for that class; then a subject that would otherwise go too long untouched (earliest deadline first, so every subject is touched within 6 days); then the usual need ranking.
+- [x] **Grid.** Drag a block to another time or day (15-minute steps), pull the bottom edge of an INTEG study block to change its length, press a block for details (day, times, done, lock, topics, Start links, delete). Overlaps with a class or another block are outlined red. Re-plan keeps ticked, locked and your own blocks. Undo (last 10 changes). "+ Add block" for your own study block.
+- [x] **Saved in the same places** (INTEG in settings, CPALE in plan), now with start and end times, so the Calendar, the calendar export (timed events) and the Tracker keep working. Review blocks show as "INTEG reviews".
+- [x] **Fixes on the way.** Reviews due later in the week are placed on their day and never twice. A moved block keeps its id, and new blocks never reuse it.
+- [x] Tests: `tests/week-engine.test.mjs` (30), `tests/week-export.test.mjs` (2). Browser-tested on the real screens at desktop and phone width: plan, drag across days, resize, tick (first review scheduled), lock, re-plan, undo, window change, add block, reviews, calendar.
+- [ ] Not included: dragging CPALE or review blocks to a different length, your own CPALE blocks, a real-device touch test, and a Dashboard rewrite (it still reads hours per day, kept in step with your windows).

@@ -706,6 +706,7 @@ export async function settings(root) {
     h('div', { class: 'mut' }, `Calls today: ${ai.calls.date === todayISO() ? ai.calls.count : 0}`),
     h('h2', { style: 'margin-top:12px' }, `Note documents (${docList.length})`),
     h('div', { class: 'mut' }, `Using ${docUse.text} on this device. Copies are kept for offline reading and are not included in the JSON backup.`),
+    h('div', { class: 'mut' }, 'Testbank questions and quiz runs are in the JSON backup. The test files they came from are not.'),
     docList.length ? h('table', {}, docList.map(d => h('tr', {},
       h('td', {}, d.name), h('td', {}, d.subject || ''), h('td', {}, fmtSize(d.size)),
       h('td', {}, h('a', { class: 'btnlink', href: '#/reader?doc=' + encodeURIComponent(d.id) }, 'Open'), ' ',

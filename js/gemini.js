@@ -20,7 +20,8 @@ export const todayISO = () => {
 };
 
 // One call per press. No retry loop, so a network problem cannot multiply the cost.
-export async function compareWithGemini({ key, model, prompt, signal }) {
+// The Testbank asks for a larger output; the reader uses the 1,200 token default.
+export async function generateJson({ key, model, prompt, signal, maxOutputTokens = 1200, temperature = 0.2 }) {
   const k = String(key || '').trim(), m = String(model || '').trim() || DEFAULT_MODEL;
   if (!k) throw new Error('Add your Gemini key in Settings first.');
   if (!prompt) throw new Error('Nothing to send.');
@@ -31,12 +32,12 @@ export async function compareWithGemini({ key, model, prompt, signal }) {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': k },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1200, responseMimeType: 'application/json' }
+        generationConfig: { temperature, maxOutputTokens, responseMimeType: 'application/json' }
       }),
       signal
     });
   } catch (e) {
-    if (e && e.name === 'AbortError') throw new Error('The compare request was cancelled.');
+    if (e && e.name === 'AbortError') throw new Error('The request was cancelled.');
     throw new Error('Could not reach Gemini. Check your connection and try again.');
   }
   if (!res.ok) {
@@ -54,3 +55,6 @@ export async function compareWithGemini({ key, model, prompt, signal }) {
   if (!text) throw new Error('Gemini sent an empty answer. Try again.');
   return text;
 }
+
+// The note reader keeps its own name for the same call.
+export const compareWithGemini = opts => generateJson(opts);

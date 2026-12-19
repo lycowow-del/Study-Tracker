@@ -3,7 +3,7 @@ import { DEFAULT_ANALYTICS } from './analytics.js';
 import { DEFAULT_PLAN, normPlanCfg } from './planner.js';
 import { catalogNodes, applyBlockCodes, SUBJECTS, DEFAULT_FLAGS, DEFAULT_SCREEN, DEFAULT_TYPES, DEFAULT_ERRCATS, normTool } from './model.js';
 import { normBlocks } from './sprint2.js';
-const NAME = 'cpale-tracker', VERSION = 10;
+const NAME = 'cpale-tracker', VERSION = 11;
 // Ordered migrations: each adds structure only and never deletes user data.
 // Every store creation goes through mk(), so a fresh profile (which runs 1..VERSION in a single
 // upgrade) and an upgrade over an older database both stay safe: creating an existing store throws
@@ -29,7 +29,10 @@ const MIGRATIONS = { 1: db => {
 // Stage 4.2: local INTEG recall drafts and completed attempts.
 9: db => { mk(db, 'recalls'); },
 // Stage 4.3: note documents kept on this device. The file bytes live here only, never in a backup.
-10: db => { mk(db, 'docs'); } };
+10: db => { mk(db, 'docs'); },
+// Stage 4.7a: testbank. Source test files stay out of the backup, like docs. Questions and quiz
+// runs are in it (DATA_STORES). quizRuns is created now so 4.7c needs no second migration.
+11: db => { for (const n of ['testfiles', 'questions', 'quizRuns']) mk(db, n); } };
 let db;
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);
@@ -155,6 +158,7 @@ export async function resetAll() {
   const meta = await all('meta'), keep = await get('settings', 'backupMeta');
   const createdAt = (meta.find(m => m.key === 'createdAt') || {}).value || new Date().toISOString();
   await replaceStores({ meta: [{ key: 'schemaVersion', value: VERSION }, { key: 'createdAt', value: createdAt }], settings: keep ? [keep] : [] });
-  // Documents are not part of a backup, so a full reset must remove them by hand.
+  // Documents and test files are not part of a backup, so a full reset must remove them by hand.
   for (const d of await all('docs')) await del('docs', d.id);
+  for (const f of await all('testfiles')) await del('testfiles', f.id);
 }

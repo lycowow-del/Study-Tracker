@@ -13,6 +13,8 @@ import { calendarPage } from './calendar.js';
 import { integPage } from './integ-view.js';
 import { readerPage } from './reader-view.js';
 import { tasksPage } from './tasks-view.js';
+import { testbankPage } from './testbank-view.js';
+import { quizPage } from './quiz-view.js';
 import { registerPwa, initOffline } from './pwa.js';
 // Groups keep the three parts of Tickmark apart, so Integ does not read as a CPALE page.
 // Study and Tasks are shared by both trackers, so they have their own group.
@@ -22,10 +24,11 @@ const GROUPS = [
   ['CPALE', [['dashboard','Overview',dashboardPage],['syllabus','Topics',topics],['planner','Planner',plannerPage]]],
   ['PERSONAL', [['personal','Personal',personal]]],
   ['RESULTS', [['screening','Rate',screening],['assessments','Assessment History',assessments],['analytics','Analytics',analyticsPage]]],
+  ['TESTBANK', [['testbank','Testbank',testbankPage]]],
   ['SETTINGS', [['settings','Settings',settings]]]
 ];
 // The notes reader has no nav link of its own: you reach it from a topic or a recall.
-const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt],['reader','Notes reader',readerPage]];
+const HIDDEN = [['tools','Assessment types',toolsPage],['data','Data Management',dataMgmt],['reader','Notes reader',readerPage],['quiz','Quiz runner',quizPage]];
 addEventListener('error', e => report(e.error || e.message, 'window'));
 addEventListener('unhandledrejection', e => report(e.reason, 'promise'));
 const nav = document.getElementById('nav'), main = document.getElementById('main');

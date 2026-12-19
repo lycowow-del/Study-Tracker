@@ -43,7 +43,7 @@ export async function calendarPage(root) {
     if (entry.type === 'class') return `${entry.subject} class`;
     if (entry.type === 'assess') return `${entry.subject} · ${entry.title}`;
     if (entry.type === 'task') return entry.title;
-    if (entry.type === 'iplan') return `${entry.subject} · INTEG study${entry.topics.length ? ': ' + entry.topics.map(t => t.name).join(', ') : ''}`;
+    if (entry.type === 'iplan') return entry.block === 'review' ? `INTEG reviews${entry.recalls.length ? ': ' + entry.recalls.length + ' due' : ''}` : `${entry.subject} · INTEG study${entry.topics.length ? ': ' + entry.topics.map(t => t.name).join(', ') : ''}`;
     if (entry.type === 'recall') return `${entry.subject} · Recall: ${entry.title}`;
     if (entry.type === 'event') return entry.title;
     return entry.title;
@@ -66,7 +66,7 @@ export async function calendarPage(root) {
       return { type: 'recall', kind: 'integ', date: due, title: topic.name, subject: topic.subject, topicId: topic.id, state: dueStatus(due, today), id: 'recall:' + topic.id };
     }).filter(Boolean);
     const entries = [
-      ...d.integPlan.filter(i => !i.removedAt && i.date).map(i => ({ type: 'iplan', kind: 'integ', date: i.date, subject: i.subject, minutes: i.minutes, done: !!i.done, topics: Array.isArray(i.topics) ? i.topics : [], title: 'INTEG study', id: i.id })),
+      ...d.integPlan.filter(i => !i.removedAt && i.date).map(i => ({ type: 'iplan', kind: 'integ', date: i.date, subject: i.subject, minutes: i.minutes, done: !!i.done, topics: Array.isArray(i.topics) ? i.topics : [], block: i.block || 'study', recalls: Array.isArray(i.recalls) ? i.recalls : [], start: i.start || '', end: i.end || '', title: i.block === 'review' ? 'INTEG reviews' : 'INTEG study', id: i.id })),
       ...recallEntries,
       ...d.plan.filter(i => !i.removedAt).map(i => ({ type: 'plan', kind: 'cpale', date: i.date, title: i.name, subject: i.subject, minutes: i.minutes, done: i.done, id: i.id, gid: i.gid || '' })),
       ...d.tasks.filter(t => !t.removedAt && t.due).map(t => ({ type: 'task', kind: t.kind, date: t.due, title: t.title, subject: t.subject, minutes: t.minutes, done: t.done, id: t.id, task: t })),
@@ -141,9 +141,9 @@ export async function calendarPage(root) {
       box.addEventListener('change', () => run(() => db.put('settings', { ...d.ipRec, key: 'integPlan', items: d.integPlan.map(x => x.id === entry.id ? { ...x, done: box.checked } : x) }), 'calendar INTEG plan done'));
       const note = `${entry.subject} INTEG study${entry.topics.length ? ': ' + entry.topics.map(t => t.name).join(', ') : ''}`;
       return h('div', { class: 'cal-item cal-iplan' }, box,
-        h('div', { style: 'display:grid;gap:2px' }, h('b', {}, `${entry.subject} · INTEG study`),
-          entry.topics.length ? h('small', {}, entry.topics.map(t => t.name).join(' · ')) : h('small', {}, 'No topics picked yet. Open the Planner to choose them.')),
-        h('small', {}, `${mins(entry.minutes)}${entry.done ? ' · done' : ''}`),
+        h('div', { style: 'display:grid;gap:2px' }, h('b', {}, entry.block === 'review' ? 'INTEG reviews' : `${entry.subject} · INTEG study`),
+          entry.block === 'review' ? h('small', {}, entry.recalls.map(r => r.name).join(' · ') || 'No reviews were due.') : entry.topics.length ? h('small', {}, entry.topics.map(t => t.name).join(' · ')) : h('small', {}, 'No topics picked yet. Open the Planner to choose them.')),
+        h('small', {}, `${entry.start ? entry.start + ' to ' + entry.end + ' · ' : ''}${mins(entry.minutes)}${entry.done ? ' · done' : ''}`),
         h('a', { class: 'btnlink', href: `#/study?track=integ&subj=${encodeURIComponent(entry.subject || '')}&note=${encodeURIComponent(note)}` }, '▶ Focus'));
     };
     const recallRow = entry => h('div', { class: 'cal-item cal-recall' }, h('b', {}, `${entry.subject} · ${entry.title}`),

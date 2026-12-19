@@ -5,10 +5,29 @@
 import { tosFactor } from './sprint2.js';
 import { hoursOf } from './integ.js';
 export const STUDY_ACTIVITIES = ['Made notes', 'Reviewed notes', 'Lecture / reading', 'Practice questions', 'Assessment', 'Other'];
+// Clock helpers. Times are 'HH:MM' strings in storage and minutes from midnight in calculations.
+export const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v)); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : NaN; };
+export const toHHMM = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(Math.round(n) % 60).padStart(2, '0')}`;
+const isHM = v => Number.isFinite(toMin(v));
+const pad5 = v => toHHMM(toMin(v));
+// When you study each day, Sunday first. Studying stops after your last class of the day (see noStudyAfterClass).
+export const DEFAULT_WINDOWS = [
+  { on: false, start: '10:00', end: '19:00' }, { on: true, start: '10:00', end: '19:00' }, { on: true, start: '10:00', end: '19:00' },
+  { on: true, start: '10:00', end: '19:00' }, { on: true, start: '08:00', end: '19:00' }, { on: true, start: '10:00', end: '19:00' }, { on: true, start: '10:00', end: '19:00' }
+];
+export function normWindows(value) {
+  return DEFAULT_WINDOWS.map((def, i) => {
+    const w = (Array.isArray(value) && value[i]) || {};
+    let start = isHM(w.start) ? pad5(w.start) : def.start, end = isHM(w.end) ? pad5(w.end) : def.end;
+    if (toMin(end) - toMin(start) < 60) { start = def.start; end = def.end; }
+    return { on: w.on === undefined ? def.on : w.on === true, start, end };
+  });
+}
 // hours[getDay()]: index 0 = Sunday. Sunday is 0 by default (day off). Legacy split keys are kept so
 // older saved settings load without a migration; the planner no longer reads them.
-export const DEFAULT_PLAN = { hours: [0, 3, 3, 3, 3, 3, 4], sundaysOff: true, integEnd: '', cpaleFloor: 1, cpaleMinWeekly: 5, reviewMinutes: 30, reviewMinutesSet: false, gotIt: 90, closeLine: 85, recallMinQ: 10, recallTune: true, topicMinutes: 30, blockDays: 3, focus: 3, integBudget: 2, integOverrides: {}, splitMode: 'auto', cpaleManual: [1, 1, 1, 1, 1, 1, 1], integManual: [1, 1, 1, 1, 1, 1, 1] };
+export const DEFAULT_PLAN = { hours: [0, 3, 3, 3, 3, 3, 4], sundaysOff: true, windows: DEFAULT_WINDOWS, lunchStart: '12:00', lunchMin: 60, breakMin: 15, bufferMin: 30, afterClassMin: 15, noStudyAfterClass: true, maxBlockMin: 150, minBlockMin: 30, minStudyMin: 30, coverageDays: 6, cpaleMinFree: 180, integEnd: '', cpaleFloor: 1, cpaleMinWeekly: 5, reviewMinutes: 30, reviewMinutesSet: false, gotIt: 90, closeLine: 85, recallMinQ: 10, recallTune: true, topicMinutes: 30, blockDays: 3, focus: 3, integBudget: 2, integOverrides: {}, splitMode: 'auto', cpaleManual: [1, 1, 1, 1, 1, 1, 1], integManual: [1, 1, 1, 1, 1, 1, 1] };
 const DAY = 864e5;
+
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const clampNum = (v, min, max, fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
 const weekHours = values => Array.from({ length: 7 }, (_, i) => { const n = Number(values && values[i]); return Number.isFinite(n) ? Math.min(16, Math.max(0, n)) : 0; });
@@ -18,6 +37,18 @@ export function normPlanCfg(value = {}) {
     hours: Array.isArray(value && value.hours) ? weekHours(value.hours) : [...DEFAULT_PLAN.hours],
     sundaysOff: cfg.sundaysOff !== false,
     integEnd: isDay(cfg.integEnd) ? cfg.integEnd : '',
+    windows: normWindows(value && value.windows),
+    lunchStart: isHM(cfg.lunchStart) ? pad5(cfg.lunchStart) : '12:00',
+    lunchMin: Math.round(clampNum(cfg.lunchMin, 0, 180, 60) / 15) * 15,
+    breakMin: Math.round(clampNum(cfg.breakMin, 0, 60, 15) / 15) * 15,
+    bufferMin: Math.round(clampNum(cfg.bufferMin, 0, 120, 30) / 15) * 15,
+    afterClassMin: Math.round(clampNum(cfg.afterClassMin, 0, 60, 15) / 15) * 15,
+    noStudyAfterClass: cfg.noStudyAfterClass !== false,
+    maxBlockMin: Math.round(clampNum(cfg.maxBlockMin, 60, 240, 150) / 15) * 15,
+    minBlockMin: Math.round(clampNum(cfg.minBlockMin, 15, 120, 30) / 15) * 15,
+    minStudyMin: Math.round(clampNum(cfg.minStudyMin, 15, 120, 30) / 15) * 15,
+    coverageDays: Math.round(clampNum(cfg.coverageDays, 2, 14, 6)),
+    cpaleMinFree: Math.round(clampNum(cfg.cpaleMinFree, 0, 600, 180)),
     cpaleFloor: clampNum(cfg.cpaleFloor, 0, 16, 1),
     cpaleMinWeekly: clampNum(cfg.cpaleMinWeekly, 0, 112, 5),
     // 0.45.0: reviews are question sets, so they default to 30 minutes. A length you typed yourself is kept.
@@ -108,12 +139,12 @@ export function split(units, weights) {
   return base;
 }
 // subjects: [{id, topics:[{gid,name,size,ticked,S}]}]; due: [{id,subject,name,priority}] retests already ranked.
-export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null }) {
+export function generatePlan({ start, horizon = 7, cfg, subjects, due = [], cS, classes = [], term = null, minutesByDate = null }) {
   const dates = Array.from({ length: horizon }, (_, i) => addDays(start, i));
   const allocations = allocateDays({ cfg, dates, classes, term });
   const days = [];
   for (let i = 0; i < horizon; i++) {
-    const date = dates[i], alloc = allocations[i], free = alloc.cpaleTargetMin / 60;
+    const date = dates[i], alloc = allocations[i], free = (minutesByDate ? Math.max(0, Number(minutesByDate[date]) || 0) : alloc.cpaleTargetMin) / 60;
     if (free > 0) days.push({ date, hours: free, classMin: alloc.classMin, alloc });
   }
   const subs = subjects.map(s => ({ ...s, ws: s.topics.map(t => ({ t, w: topicWeight(t, cS) })).filter(x => x.w > 0) })).filter(s => s.ws.length);

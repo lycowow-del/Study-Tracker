@@ -93,6 +93,8 @@ const good = { app: 'cpale-tracker', backupFormat: 2, schemaVersion: 4, exported
   assessments: [{ id: 'a1', subject: 'FAR', name: 'Q1', typeId: 't-quiz', date: '2026-10-03', attemptKind: 'first', attemptNo: 1, errorCounts: { 'e-calc': 2 }, removedAt: null }],
   assessmentRows: [{ id: 'a1|g', assessmentId: 'a1', groupId: 'g', mode: 'count', correct: 6, total: 10, unanswered: 2 }] };
 good.sessions = [{ id: 'u1', date: '2026-10-02', subject: 'FAR', minutes: 30 }]; good.plan = [{ id: 'p1', date: '2026-10-25' }];
+// Stores this fixture does not exercise still round trip as an empty list.
+for (const n of ['integ', 'coursework', 'classes', 'tasks', 'recalls', 'questions', 'quizRuns']) good[n] = [];
 let v = validateBackup(JSON.stringify(good), V);
 assert(v.ok, v.errors.join()); assert.equal(v.warnings.length, 0);
 for (const n of DATA_STORES) assert.deepEqual(v.stores[n], good[n], 'round trip ' + n);
